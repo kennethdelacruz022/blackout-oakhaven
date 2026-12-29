@@ -47,6 +47,10 @@ export class WeaponSystem {
     this.smoothSpeed = 0;
     this.smoothBobX = 0;
     this.smoothBobY = 0;
+    this.smoothBobRoll = 0;
+    this.smoothFlX = 0;
+    this.smoothFlY = 0;
+    this._sprintLatched = false;
     this.muzzleTimer = 0;
     this.swayX = 0;
     this.swayY = 0;
@@ -1912,58 +1916,68 @@ export class WeaponSystem {
       }
     }
 
-    // Frame-rate-independent exponential smoothing for silky transitions
-    this.smoothSpeed += (moveSpeed - this.smoothSpeed) * (1 - Math.exp(-12 * dt));
+    // Frame-rate-independent exponential smoothing for silky transitions (zero jitter!)
+    const safeDt = Math.min(0.05, Math.max(0.001, dt));
+    this.smoothSpeed += (moveSpeed - this.smoothSpeed) * (1 - Math.exp(-10 * safeDt));
 
     const targetAds = this.ads && !this.reloading && !sprinting && this.currentId !== 'knife' && this.currentId !== 'fireaxe' && this.shoveAnim <= 0.05 ? 1 : 0;
-    this.adsLerp += (targetAds - this.adsLerp) * (1 - Math.exp(-14 * dt));
+    this.adsLerp += (targetAds - this.adsLerp) * (1 - Math.exp(-14 * safeDt));
 
-    const targetSprint = sprinting && this.smoothSpeed > 2.8 && !this.reloading && this.shoveAnim <= 0.05 ? 1 : 0;
-    this.sprintLerp += (targetSprint - this.sprintLerp) * (1 - Math.exp(-9.5 * dt));
+    // Sprint hysteresis prevents rapid pose chattering when brushing walls or fluctuating speed!
+    if (sprinting && this.smoothSpeed > 3.0 && !this.reloading && this.shoveAnim <= 0.05) {
+      this._sprintLatched = true;
+    } else if (!sprinting || this.smoothSpeed < 1.9 || this.reloading || this.shoveAnim > 0.05) {
+      this._sprintLatched = false;
+    }
+    const targetSprint = this._sprintLatched ? 1 : 0;
+    this.sprintLerp += (targetSprint - this.sprintLerp) * (1 - Math.exp(-7.5 * safeDt));
 
-    this.fovKick *= Math.pow(0.0008, dt);
-    const targetFov = THREE.MathUtils.lerp(baseFov + this.sprintLerp * 4.2 + this.fovKick, this.currentWeapon.adsFov, this.adsLerp);
+    this.fovKick *= Math.pow(0.0008, safeDt);
+    const targetFov = THREE.MathUtils.lerp(baseFov + this.sprintLerp * 3.8 + this.fovKick, this.currentWeapon.adsFov, this.adsLerp);
     if (Math.abs(this.camera.fov - targetFov) > 0.03) {
-      this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-16 * dt));
+      this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-14 * safeDt));
       this.camera.updateProjectionMatrix();
     }
 
     // Spring-damped decay for weapon sway, recoil, shove & slide blowback
-    this.swayX *= Math.pow(0.001, dt);
-    this.swayY *= Math.pow(0.001, dt);
-    this.flLagX *= Math.pow(0.002, dt);
-    this.flLagY *= Math.pow(0.002, dt);
-    this.recoilOffset = Math.max(0, this.recoilOffset - dt * 0.72);
-    this.recoilPitch *= Math.pow(0.0025, dt);
-    this.recoilYaw *= Math.pow(0.002, dt);
-    this.recoilRoll *= Math.pow(0.0015, dt);
-    this.slideKick = Math.max(0, this.slideKick - dt * 14);
-    this.cameraKick *= Math.pow(0.0005, dt);
-    if (this.knifeSwing > 0) this.knifeSwing = Math.max(0, this.knifeSwing - dt * 3.8);
-    if (this.shoveAnim > 0) this.shoveAnim = Math.max(0, this.shoveAnim - dt * 2.85);
+    this.swayX *= Math.pow(0.001, safeDt);
+    this.swayY *= Math.pow(0.001, safeDt);
+    this.flLagX *= Math.pow(0.002, safeDt);
+    this.flLagY *= Math.pow(0.002, safeDt);
+    this.recoilOffset = Math.max(0, this.recoilOffset - safeDt * 0.72);
+    this.recoilPitch *= Math.pow(0.0025, safeDt);
+    this.recoilYaw *= Math.pow(0.002, safeDt);
+    this.recoilRoll *= Math.pow(0.0015, safeDt);
+    this.slideKick = Math.max(0, this.slideKick - safeDt * 14);
+    this.cameraKick *= Math.pow(0.0005, safeDt);
+    if (this.knifeSwing > 0) this.knifeSwing = Math.max(0, this.knifeSwing - safeDt * 3.8);
+    if (this.shoveAnim > 0) this.shoveAnim = Math.max(0, this.shoveAnim - safeDt * 2.85);
 
-    const moveFactor = Math.min(1, this.smoothSpeed / 4.2);
-    const moving = this.smoothSpeed > 0.18;
-    const walkBobAmp = (0.007 + Math.min(1, this.smoothSpeed / 6.0) * 0.012) * (1 - this.adsLerp * 0.78) * moveFactor;
+    // Smooth C-infinity cosine stride wave (eliminates sharp |sin| footstep cusp snaps!)
+    const moveFactor = Math.min(1, this.smoothSpeed / 4.4);
+    const walkBobAmp = (0.0028 + Math.min(1, this.smoothSpeed / 6.5) * 0.0038) * (1 - this.adsLerp * 0.85) * moveFactor;
     const idleFactor = 1 - moveFactor;
-    const targetBobX = Math.cos(stepPhase) * walkBobAmp * 1.15 + Math.sin(time * 1.45) * 0.0018 * idleFactor;
-    const targetBobY = Math.abs(Math.sin(stepPhase)) * walkBobAmp * 1.3 + Math.sin(time * 2.05) * 0.0022 * idleFactor;
-    const bobK = 1 - Math.exp(-14 * dt);
+    const smoothVertWave = (1 - Math.cos(stepPhase * 2)) * 0.5;
+    const targetBobX = Math.cos(stepPhase) * walkBobAmp * 1.05 + Math.sin(time * 1.35) * 0.0014 * idleFactor;
+    const targetBobY = smoothVertWave * walkBobAmp * 1.1 + Math.sin(time * 1.9) * 0.0016 * idleFactor;
+    const targetBobRoll = Math.cos(stepPhase) * 0.0085 * moveFactor * (1 - this.adsLerp);
+    const bobK = 1 - Math.exp(-10 * safeDt);
     this.smoothBobX += (targetBobX - this.smoothBobX) * bobK;
     this.smoothBobY += (targetBobY - this.smoothBobY) * bobK;
+    this.smoothBobRoll += (targetBobRoll - this.smoothBobRoll) * bobK;
     const bobX = this.smoothBobX;
     const bobY = this.smoothBobY;
 
     const model = this.models[this.currentId];
     if (model) {
       model.position.lerpVectors(model.userData.hipPos, model.userData.adsPos, this.adsLerp);
-      model.position.x += bobX + this.swayX - this.sprintLerp * 0.095;
-      model.position.y -= bobY - this.swayY + this.sprintLerp * 0.078;
-      model.position.z += this.recoilOffset + this.sprintLerp * 0.04;
+      model.position.x += bobX + this.swayX - this.sprintLerp * 0.072;
+      model.position.y -= bobY - this.swayY + this.sprintLerp * 0.056;
+      model.position.z += this.recoilOffset + this.sprintLerp * 0.028;
 
-      let rotX = this.recoilOffset * 2.5 - this.sprintLerp * 0.36;
-      let rotY = this.swayX * 1.45 + this.sprintLerp * 0.54 + this.recoilYaw;
-      let rotZ = -this.swayX * 1.85 + this.sprintLerp * 0.3 + this.recoilRoll + Math.cos(stepPhase) * 0.024 * moveFactor * (1 - this.adsLerp);
+      let rotX = this.recoilOffset * 2.5 - this.sprintLerp * 0.24;
+      let rotY = this.swayX * 1.35 + this.sprintLerp * 0.42 + this.recoilYaw;
+      let rotZ = -this.swayX * 1.55 + this.sprintLerp * 0.18 + this.recoilRoll + this.smoothBobRoll;
 
       // Reset moving gun parts to rest positions before applying reload / blowback
       const mag = model.userData.magMesh;
@@ -2080,7 +2094,7 @@ export class WeaponSystem {
     }
 
     if (this.muzzleTimer > 0) {
-      this.muzzleTimer -= dt;
+      this.muzzleTimer -= safeDt;
       this.muzzleLight.intensity = 22;
       this.muzzleSprite.material.opacity = 0.94;
       const mz = model?.userData?.muzzleZ || -0.5;
@@ -2095,10 +2109,13 @@ export class WeaponSystem {
       this.muzzleSprite.material.opacity = 0;
     }
 
-    // IMPROVED DUAL-BEAM FLASHLIGHT WITH HAND INERTIA & HORROR BLACKOUT SURGE!
-    const flSwayX = moving ? Math.cos(stepPhase) * (0.3 + this.sprintLerp * 0.62) : Math.sin(time * 1.2) * 0.05;
-    const flSwayY = moving ? Math.abs(Math.sin(stepPhase)) * (0.26 + this.sprintLerp * 0.72) : 0;
-    this.flashTarget.position.set(flSwayX + this.flLagX, -0.04 - flSwayY + this.flLagY, -14);
+    // SMOOTH DUAL-BEAM FLASHLIGHT WITH GENTLE HAND INERTIA (ZERO SPRINT BEAM SHAKING!)
+    const targetFlX = Math.cos(stepPhase) * (0.11 + this.sprintLerp * 0.13) * moveFactor + Math.sin(time * 1.15) * 0.035 * idleFactor;
+    const targetFlY = smoothVertWave * (0.09 + this.sprintLerp * 0.12) * moveFactor;
+    const flK = 1 - Math.exp(-9 * safeDt);
+    this.smoothFlX += (targetFlX - this.smoothFlX) * flK;
+    this.smoothFlY += (targetFlY - this.smoothFlY) * flK;
+    this.flashTarget.position.set(this.smoothFlX + this.flLagX * 0.75, -0.04 - this.smoothFlY + this.flLagY * 0.75, -14);
 
     if (this.flashlightOn) {
       // Rock-steady tactical LED beam (no random strobing or blackouts!)

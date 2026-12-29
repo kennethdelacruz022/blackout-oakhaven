@@ -56,6 +56,9 @@
         </div>
         <div class="header-right">
           <button id="menu-callsign-badge" type="button" class="badge-pill badge-btn" title="Change Name in Settings">OP-101</button>
+          <button id="btn-open-chat" type="button" class="btn btn-outline btn-chat">
+            💬 CHAT <span id="chat-badge" class="friends-badge hidden">0</span>
+          </button>
           <button id="btn-open-friends" type="button" class="btn btn-outline btn-friends">
             👥 FRIENDS <span id="friends-badge" class="friends-badge hidden">0</span>
           </button>
@@ -722,6 +725,7 @@
       <div class="hud-top-right">
         <canvas id="radar-canvas" width="110" height="110"></canvas>
         <div class="hud-top-btns">
+          <button id="btn-hud-scoreboard" class="hud-icon-btn" title="Scoreboard [TAB]">📊</button>
           <button id="btn-hud-comms" class="hud-icon-btn" title="Quick Radio">📻</button>
           <button id="btn-hud-pause" class="hud-icon-btn" title="Pause / Settings">⚙</button>
         </div>
@@ -879,6 +883,110 @@
           </div>
           <div id="friends-list" class="friends-list">
             <div class="pub-empty">No friends added yet — share your Friend ID above or add a friend!</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 7. LIVE TACTICAL SCOREBOARD OVERLAY (HUD 📊 / TAB)                     -->
+  <!-- ===================================================================== -->
+  <section id="scoreboard-overlay" class="screen modal hidden">
+    <div class="scoreboard-shell">
+      <div class="sb-header">
+        <div>
+          <h3>📊 SQUAD SCOREBOARD</h3>
+          <div id="sb-subtitle" class="sb-sub">OAKHAVEN TOWN • NORMAL • BLACKOUT PROTOCOL</div>
+        </div>
+        <button id="btn-close-scoreboard" type="button" class="btn btn-primary btn-xs">CLOSE</button>
+      </div>
+      <div class="sb-table-wrap">
+        <table class="sb-table">
+          <thead>
+            <tr>
+              <th>OPERATOR</th>
+              <th>KILLS</th>
+              <th>HS</th>
+              <th>WARDENS</th>
+              <th>DEATHS</th>
+              <th>HP</th>
+              <th>PING</th>
+              <th>SCORE</th>
+            </tr>
+          </thead>
+          <tbody id="scoreboard-tbody"></tbody>
+        </table>
+      </div>
+      <div class="sb-footer">
+        <span id="sb-footer-left">Squad Total Kills: 0</span>
+        <span id="sb-footer-right">Tap 📊 or press TAB to toggle</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 8. MAIN MENU GLOBAL CHAT & PRIVATE DM MODAL (FRIENDS & RANDOM USERS)  -->
+  <!-- ===================================================================== -->
+  <section id="screen-chat" class="screen modal hidden">
+    <div class="chat-shell">
+      <div class="settings-header">
+        <div>
+          <h3>💬 GLOBAL &amp; PRIVATE CHAT</h3>
+          <div class="sub">
+            Your ID: <strong id="chat-my-id" class="friend-id-inline">BO-00000</strong>
+            <span id="chat-net-pill" class="friends-net-pill">CONNECTING...</span>
+          </div>
+        </div>
+        <button id="btn-close-chat" type="button" class="btn btn-primary">CLOSE</button>
+      </div>
+
+      <div class="chat-body">
+        <aside class="chat-sidebar">
+          <div class="chat-sidebar-sec">
+            <div class="chat-sec-hdr">CHANNELS</div>
+            <button id="btn-chat-global" type="button" class="chat-channel-btn active">
+              <span class="chat-ch-left">🌍 GLOBAL CHAT</span>
+              <span id="chat-global-unread" class="chat-unread-pill hidden">0</span>
+            </button>
+          </div>
+
+          <div class="chat-sidebar-sec">
+            <div class="chat-sec-hdr">NEW PRIVATE DM</div>
+            <div class="chat-dm-lookup">
+              <input id="input-chat-dm-target" type="text" maxlength="16" placeholder="ID (BO-...) or Name" autocomplete="off" />
+              <button id="btn-chat-dm-start" type="button" class="btn btn-xs btn-primary">DM</button>
+            </div>
+          </div>
+
+          <div class="chat-sidebar-sec">
+            <div class="chat-sec-hdr">👥 FRIENDS (<span id="chat-friends-count">0</span>)</div>
+            <div id="chat-friends-list"></div>
+          </div>
+
+          <div class="chat-sidebar-sec">
+            <div class="chat-sec-hdr">🟢 ONLINE USERS (<span id="chat-online-count">0</span>)</div>
+            <div id="chat-online-list"></div>
+          </div>
+
+          <div id="chat-dm-threads-sec" class="chat-sidebar-sec hidden">
+            <div class="chat-sec-hdr">📩 RECENT DMs</div>
+            <div id="chat-dm-threads-list"></div>
+          </div>
+        </aside>
+
+        <div class="chat-main">
+          <div class="chat-thread-bar">
+            <div>
+              <div id="chat-thread-title" class="chat-thread-title">🌍 GLOBAL CHAT</div>
+              <div id="chat-thread-sub" class="chat-thread-sub">Tap any player's name to open a Private DM</div>
+            </div>
+            <div id="chat-thread-actions" class="chat-thread-actions"></div>
+          </div>
+          <div id="chat-messages" class="chat-messages"></div>
+          <div class="chat-input-bar">
+            <input id="input-chat-msg" type="text" maxlength="220" placeholder="Type a message to Global Chat..." autocomplete="off" />
+            <button id="btn-chat-send" type="button" class="btn btn-primary">SEND</button>
           </div>
         </div>
       </div>

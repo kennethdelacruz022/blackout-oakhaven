@@ -1,6 +1,6 @@
 // BLACKOUT: OAKHAVEN — Core Configuration, Weapons, Graphics Presets & 8 Cry of Fear Missions
 
-export const GAME_VERSION = '3.3.0';
+export const GAME_VERSION = '3.4.0';
 export const MAX_PLAYERS = 4;
 
 export function generateFriendId() {
@@ -382,37 +382,37 @@ export const MAPS = [
   {
     id: 'oakhaven',
     name: 'OAKHAVEN TOWN',
-    banner: 'OAKHAVEN QUARANTINE — MASSIVE 248m',
-    subtitle: '33 Dark Buildings • 248m Town',
-    description: 'Massive pitch-black quarantined town (248m×248m, 33 enterable buildings) spanning inner alleys, mid-ring streets, and far-outer districts including Old Mill, Sawmill, Precinct, and Hollow Chapel.'
+    banner: 'OAKHAVEN QUARANTINE — 288m + CANALS & SUBWAY',
+    subtitle: '37 Buildings • 288m + Undergrounds',
+    description: 'Massive 288m×288m quarantined town (37 buildings) encircled by North/South Flooded Canals (-3.2m), West Underground Subway Tunnel (-3.4m), and East Sewer Catacombs!'
   },
   {
     id: 'hospital',
     name: 'ST. JUDE HOSPITAL',
-    banner: 'ST. JUDE COMPLEX — MASSIVE 248m',
-    subtitle: '33 Medical Wings • 248m Complex',
-    description: 'Huge power-dead hospital campus (248m×248m, 33 wings) featuring ER, ICU, Morgue, BioLab Quarantine Annex, Autopsy Wing D, Isolation Ward E, Blood Bank Vault, and Helipad Control.'
+    banner: 'ST. JUDE COMPLEX — 288m + CANALS & SUBWAY',
+    subtitle: '37 Medical Wings • 288m + Sewers',
+    description: 'Enormous 288m×288m blackout hospital campus (37 wings) with sunken Flooded Drainage Canals, Underground Subway Line B2, and pitch-black East Sewer Catacombs.'
   },
   {
     id: 'industrial',
     name: 'IRONWORKS DOCKS',
-    banner: 'IRONWORKS HARBOR — MASSIVE 248m',
-    subtitle: '33 Facilities • 248m Harbor',
-    description: 'Sprawling blackout waterfront harbor (248m×248m, 33 buildings) packed with shipping containers, Drydock Workshop, Shipyard Foundry, Bulk Oil Terminal, Rail Freight Shed, and Cold Storage.'
+    banner: 'IRONWORKS HARBOR — 288m + CANALS & TUNNELS',
+    subtitle: '37 Facilities • 288m + Canals',
+    description: 'Sprawling 288m×288m blackout harbor (37 buildings) packed with container mazes, massive Flooded Shipping Canals, Underground Rail Tunnels, and Sewer Catacombs.'
   },
   {
     id: 'suburbs',
     name: 'BLACKWOOD SUBURBS',
-    banner: 'BLACKWOOD SUBURBS — MASSIVE 248m',
-    subtitle: '33 Homes & Plazas • 248m',
-    description: 'Fog-choked suburban quarantine neighborhood (248m×248m, 33 enterable buildings) with Cedar Ridge Manor, Elementary Annex, Strip Plaza, Gas Station, fenced yards, and police barricades.'
+    banner: 'BLACKWOOD SUBURBS — 288m + CANALS & SUBWAY',
+    subtitle: '37 Homes & Plazas • 288m + Canals',
+    description: 'Massive 288m×288m blackout neighborhood (37 buildings) surrounded by Flooded Drainage Canals, West Underground Subway Line, and East Storm Sewer Catacombs.'
   },
   {
     id: 'bunker',
     name: 'SITE-09 RAILYARD',
-    banner: 'SITE-09 RAILYARD — MASSIVE 248m',
-    subtitle: '33 Bunkers & Rail Yard • 248m',
-    description: 'Huge military-industrial quarantine rail yard (248m×248m, 33 bunkers & depots) with Missile Silo Bay, Command Bunker Alpha, freight boxcars, Deep Storage Vault B, and maintenance alleys.'
+    banner: 'SITE-09 RAILYARD — 288m + SUBWAY & CANALS',
+    subtitle: '37 Bunkers • 288m + Undergrounds',
+    description: 'Colossal 288m×288m military rail yard (37 bunkers) linked to a 1,000m perimeter ring of Flooded Canals, Underground Subway Tunnels, and Deep Sewer Catacombs.'
   },
   {
     id: 'nmo_broadway',
@@ -429,6 +429,22 @@ export const MAPS = [
     banner: 'SHELTER 13 — 5-SECTOR MARATHON',
     subtitle: '★ NMRiH 7-Stage • 4 Airlocks • 244m',
     description: 'Deep underground No More Room in Hell bunker marathon (244m, 22 rooms, 4 blast barriers): Swipe Airlock A, restore Reactor Power with 3 Fuse Packs, override Bulkhead C, find 2 Welding Tanks for the Escape Grate, and hold the Surface Lift for 65s!'
+  },
+  {
+    id: 'nmo_canals',
+    name: 'NMO: FLOODED CANALS',
+    mode: 'nmo',
+    banner: 'FLOODED CANALS — 5-SECTOR NMRiH MARATHON',
+    subtitle: '★ NMRiH Sunken Canal • 4 Floodgates',
+    description: 'Massive sunken Flooded Drainage Canal escape (244m, 22 canal structures, 4 floodgates): Open Floodgate 1 with the Sluice Wrench, scavenge 3 Pump Batteries to raise Sluice 2, break Canal Lock 3, plant 2 C4 Charges on the Collapsed Dam, and hold Evac Dock for 65s!'
+  },
+  {
+    id: 'nmo_subway',
+    name: 'NMO: SUBWAY UNDERGROUND',
+    mode: 'nmo',
+    banner: 'SUBWAY LEVEL B2 — 5-SECTOR NMRiH MARATHON',
+    subtitle: '★ NMRiH Underground • 4 Bulkheads',
+    description: 'Claustrophobic enclosed Underground Subway & Catacomb marathon (244m, 22 subterranean rooms, sunken rail pit): Swipe the Metro Keycard, restore Third-Rail Power with 3 Cells, cut Bulkhead C, weld open the Surface Hatch with 2 Tanks, and hold for 70s!'
   }
 ];
 
@@ -500,6 +516,74 @@ export const NMO_OBJECTIVES = {
     extractId: 'nmo_extract',
     extractName: 'SURFACE EXTRACTION LIFT',
     extractHoldText: 'HOLD FINAL AIRLOCK UNTIL SURFACE LIFT ARRIVES!'
+  },
+  nmo_canals: {
+    mapName: 'NMO: FLOODED CANALS',
+    extractTime: 65,
+    tool1Id: 'nmo_tool_1',
+    tool1Name: 'SLUICE VALVE WRENCH',
+    tool1Hint: 'Search South Sluice Control (Sector 1 West Towpath)',
+    gate1Id: 'nmo_gate_1',
+    gate1Name: 'CANAL FLOODGATE #1',
+    gate1Action: 'CRANK OPEN FLOODGATE #1',
+    gate1Sfx: 'door',
+    partName: 'PUMP BATTERY PACK',
+    partsNeeded: 3,
+    genId: 'nmo_gen',
+    genName: 'DRAINAGE PUMP CONSOLE',
+    gate2Id: 'nmo_gate_2',
+    gate2Name: 'MAIN SLUICE BARRIER #2',
+    gate2Sfx: 'door',
+    tool2Id: 'nmo_tool_2',
+    tool2Name: 'HEAVY BOLT BREAKERS',
+    tool2Hint: 'Search Harbor Maintenance Bay (Sector 3)',
+    gate3Id: 'nmo_gate_3',
+    gate3Name: 'CANAL LOCK GATE #3',
+    gate3Action: 'BREAK CANAL LOCK #3',
+    gate3Sfx: 'boltcut',
+    breachPartName: 'C4 DAM CHARGE',
+    breachPartsNeeded: 2,
+    gate4Id: 'nmo_gate_4',
+    gate4Name: 'COLLAPSED CANAL DAM',
+    gate4Action: 'DETONATE COLLAPSED DAM',
+    gate4Sfx: 'c4',
+    extractId: 'nmo_extract',
+    extractName: 'CANAL EVACUATION DOCK',
+    extractHoldText: 'HOLD CANAL EVACUATION DOCK FOR RESCUE BOAT!'
+  },
+  nmo_subway: {
+    mapName: 'NMO: SUBWAY UNDERGROUND',
+    extractTime: 70,
+    tool1Id: 'nmo_tool_1',
+    tool1Name: 'METRO MASTER KEYCARD',
+    tool1Hint: 'Search South Ticket Concourse (Sector 1 West)',
+    gate1Id: 'nmo_gate_1',
+    gate1Name: 'TURNSTILE SECURITY GATE',
+    gate1Action: 'SWIPE METRO KEYCARD',
+    gate1Sfx: 'door',
+    partName: 'THIRD-RAIL POWER CELL',
+    partsNeeded: 3,
+    genId: 'nmo_gen',
+    genName: 'THIRD-RAIL SUBSTATION',
+    gate2Id: 'nmo_gate_2',
+    gate2Name: 'SUBWAY BLAST SHUTTER B',
+    gate2Sfx: 'door',
+    tool2Id: 'nmo_tool_2',
+    tool2Name: 'HYDRAULIC TUNNEL CUTTER',
+    tool2Hint: 'Search Track Maintenance Depot (Sector 3)',
+    gate3Id: 'nmo_gate_3',
+    gate3Name: 'TUNNEL BULKHEAD DOOR C',
+    gate3Action: 'CUT TUNNEL BULKHEAD C',
+    gate3Sfx: 'boltcut',
+    breachPartName: 'ACETYLENE WELDING TANK',
+    breachPartsNeeded: 2,
+    gate4Id: 'nmo_gate_4',
+    gate4Name: 'WELDED SURFACE HATCH',
+    gate4Action: 'WELD OPEN SURFACE HATCH',
+    gate4Sfx: 'weld',
+    extractId: 'nmo_extract',
+    extractName: 'SURFACE ESCAPE SHAFT',
+    extractHoldText: 'HOLD SURFACE ESCAPE SHAFT AGAINST DOUBLE WARDENS!'
   }
 };
 

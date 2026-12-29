@@ -31,9 +31,10 @@ export class BlackoutVillage {
     this.rainGeo = null;
     this._customTextures = [];
     this.nmoGates = {};
-    this.isNmoMap = this.mapId === 'nmo_broadway' || this.mapId === 'nmo_shelter';
+    this.elevationZones = [];
+    this.isNmoMap = this.mapId === 'nmo_broadway' || this.mapId === 'nmo_shelter' || this.mapId === 'nmo_canals' || this.mapId === 'nmo_subway';
     this.nmoSpawn = this.isNmoMap ? { x: 0, z: 112 } : null;
-    this.worldRadius = this.isNmoMap ? 126 : 124; // 248m x 248m sandbox maps (33 buildings!), 88m x 244m 5-sector NMRiH marathons!
+    this.worldRadius = this.isNmoMap ? 126 : 144; // 288m x 288m sandbox maps (37 buildings + canals & undergrounds!), 88m x 244m 5-sector NMRiH marathons!
 
     this._initMaterials();
     this._buildSkyAndLighting();
@@ -41,6 +42,10 @@ export class BlackoutVillage {
       this._buildNmoBroadwayMap();
     } else if (this.mapId === 'nmo_shelter') {
       this._buildNmoShelterMap();
+    } else if (this.mapId === 'nmo_canals') {
+      this._buildNmoCanalsMap();
+    } else if (this.mapId === 'nmo_subway') {
+      this._buildNmoSubwayMap();
     } else if (this.mapId === 'hospital') {
       this._buildHospitalMap();
     } else if (this.mapId === 'industrial') {
@@ -57,6 +62,7 @@ export class BlackoutVillage {
     }
     if (!this.isNmoMap) {
       this._buildSandboxFarOuterDistrict();
+      this._buildSandboxCanalAndUndergroundRing();
     }
     this._mergeStaticMeshes();
     if (this.isNmoMap) {
@@ -146,6 +152,12 @@ export class BlackoutVillage {
       }),
       hospGround: new THREE.MeshStandardMaterial({
         map: t.road.map, normalMap: t.road.normalMap, color: 0x353b3c, roughness: 0.98, metalness: 0.0, envMapIntensity: 0.03
+      }),
+      canalWater: new THREE.MeshStandardMaterial({
+        color: 0x091618, roughness: 0.24, metalness: 0.32, transparent: true, opacity: 0.86, envMapIntensity: 0.22
+      }),
+      subVault: new THREE.MeshStandardMaterial({
+        map: (t.concrete || t.stone).map, normalMap: (t.concrete || t.stone).normalMap, color: 0x262c30, roughness: 0.96, metalness: 0.04, envMapIntensity: 0.04
       }),
       dockAsphalt: new THREE.MeshStandardMaterial({
         map: t.road.map, normalMap: t.road.normalMap, color: 0x2f3438, roughness: 0.97, metalness: 0.0, envMapIntensity: 0.04
@@ -276,7 +288,7 @@ export class BlackoutVillage {
   }
 
   _buildTerrainAndAlleys() {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(310, 310), this.mats.ground);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.ground);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.root.add(ground);
@@ -1381,7 +1393,7 @@ export class BlackoutVillage {
 
   _buildHospitalMap() {
     // Matte dark hospital tarmac & poured concrete courtyard (ZERO floor shine!)
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(310, 310), this.mats.hospGround);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.hospGround);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.root.add(ground);
@@ -1619,7 +1631,7 @@ export class BlackoutVillage {
 
   _buildIndustrialMap() {
     // Matte dark dockyard asphalt & concrete piers (ZERO floor shine!)
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(310, 310), this.mats.dockAsphalt);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.dockAsphalt);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.root.add(ground);
@@ -1785,7 +1797,7 @@ export class BlackoutVillage {
   }
 
   _buildSuburbsMap() {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(310, 310), this.mats.ground);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.ground);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.root.add(ground);
@@ -1944,7 +1956,7 @@ export class BlackoutVillage {
   }
 
   _buildBunkerMap() {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(310, 310), this.mats.dockAsphalt);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.dockAsphalt);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.root.add(ground);
@@ -2171,13 +2183,19 @@ export class BlackoutVillage {
       { id: 'far_se', x:   62, z:  106, w: 13.0, d: 10.6, h: 4.4, doorSide: 'N', mat: th.b, lightType: 'warm',   graffiti: ['DRIVE #3', 'HOLD'] },
       { id: 'far_s',  x:  -24, z:  106, w: 13.0, d: 10.6, h: 4.3, doorSide: 'N', mat: th.c, lightType: 'none' },
       { id: 'far_sw', x: -105, z:   60, w: 12.6, d: 10.6, h: 4.2, doorSide: 'E', mat: th.a, lightType: 'red' },
-      { id: 'far_w',  x: -106, z:  -18, w: 12.6, d: 10.6, h: 4.2, doorSide: 'E', mat: th.b, lightType: 'none' }
+      { id: 'far_w',  x: -106, z:  -18, w: 12.6, d: 10.6, h: 4.2, doorSide: 'E', mat: th.b, lightType: 'none' },
+      // +4 Canal Lockhouses & Underground Subway/Sewer Headhouses (37 total enterable buildings per sandbox map!)
+      { id: 'head_n', x:   52, z: -106, w: 12.6, d: 10.6, h: 4.3, doorSide: 'S', mat: th.c, lightType: 'warm',   graffiti: ['NORTH CANAL', 'ACCESS'] },
+      { id: 'head_w', x: -105, z:   18, w: 12.6, d: 10.6, h: 4.3, doorSide: 'E', mat: th.b, lightType: 'red',    graffiti: ['SUBWAY B2', 'WEST'] },
+      { id: 'head_e', x:  105, z:  -18, w: 12.6, d: 10.6, h: 4.3, doorSide: 'W', mat: th.a, lightType: 'clinic', graffiti: ['SEWER B2', 'EAST'] },
+      { id: 'head_s', x:   18, z:  106, w: 12.6, d: 10.6, h: 4.3, doorSide: 'N', mat: th.b, lightType: 'warm',   graffiti: ['SOUTH CANAL', 'LOCK'] }
     ];
+    const extraNames = ['NORTH CANAL LOCKHOUSE', 'WEST SUBWAY HEADHOUSE', 'EAST SEWER STATION', 'SOUTH CANAL PUMP HOUSE'];
     for (let i = 0; i < specs.length; i++) {
       const s = specs[i];
       this._buildHouse({
         ...s.mat,
-        id: s.id, name: th.names[i],
+        id: s.id, name: th.names[i] || extraNames[i - 8],
         x: s.x, z: s.z, w: s.w, d: s.d, h: s.h,
         doorSide: s.doorSide, lightType: s.lightType,
         graffiti: s.graffiti
@@ -2202,23 +2220,177 @@ export class BlackoutVillage {
       this._addHospitalGurney(-91.0, -34.0, 0.2);
       this._addHospitalGurney( 91.0,  46.0, -0.3);
     } else {
-      for (const [tx, tz] of [[-116, -98], [116, -98], [-116, 98], [116, 98], [46, -112], [-64, 112]]) {
+      for (const [tx, tz] of [[-116, -98], [116, -98], [-116, 98], [116, 98], [-64, 112]]) {
         this._buildOrganicTree(tx, tz, 1.15);
       }
     }
   }
 
   // =========================================================================
-  // NO MORE ROOM IN HELL (NMRiH) OBJECTIVE ESCAPE MAPS (nmo_broadway, nmo_shelter)
-  // Linear 5-Sector Blackout Corridors with 4 Physical Lockable Gates & 7-Stage Marathon!
+  // v3.4.0 MULTI-LEVEL ELEVATION ZONES, MASSIVE CANALS & UNDERGROUND NETWORKS
   // =========================================================================
-  _addNmoSectorDivider(z, gateId, label, openStyle = 'swing', visualKind = 'chain', interactable = true) {
-    // Solid concrete/steel perimeter divider wings spanning [-44, -4.2] and [+4.2, +44] (sealed tight!)
-    this._addBox(39.8, 5.2, 0.72, -24.1, 2.6, z, this.mats.concrete, true, true);
-    this._addBox(39.8, 5.2, 0.72, 24.1, 2.6, z, this.mats.concrete, true, true);
+  _addElevationZone(minX, maxX, minZ, maxZ, y0, y1, axis = 'flat', label = null) {
+    this.elevationZones.push({ minX, maxX, minZ, maxZ, y0, y1, axis, label });
+  }
+
+  _addWalkRamp(minX, maxX, minZ, maxZ, y0, y1, axis = 'z', label = null) {
+    // Register ramp height zone BEFORE flat lower bed so ramps take priority on overlap!
+    this.elevationZones.unshift({ minX, maxX, minZ, maxZ, y0, y1, axis, label });
+    const w = maxX - minX;
+    const d = maxZ - minZ;
+    const cx = (minX + maxX) * 0.5;
+    const cz = (minZ + maxZ) * 0.5;
+    const dy = y1 - y0;
+    const run = axis === 'z' ? d : w;
+    const slopeLen = Math.hypot(run, dy);
+    const angle = Math.atan2(dy, run);
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(axis === 'z' ? w : slopeLen, 0.24, axis === 'z' ? slopeLen : d),
+      this.mats.concrete
+    );
+    mesh.position.set(cx, (y0 + y1) * 0.5 - 0.12, cz);
+    if (axis === 'z') mesh.rotation.x = -angle;
+    else mesh.rotation.z = angle;
+    mesh.receiveShadow = true;
+    this.root.add(mesh);
+    this.shootables.push(mesh);
+  }
+
+  getGroundY(x, z) {
+    const zones = this.elevationZones;
+    if (!zones || zones.length === 0) return 0;
+    for (let i = 0; i < zones.length; i++) {
+      const zn = zones[i];
+      if (x >= zn.minX && x <= zn.maxX && z >= zn.minZ && z <= zn.maxZ) {
+        if (zn.axis === 'flat' || zn.y0 === zn.y1) return zn.y0;
+        const t = zn.axis === 'z'
+          ? (z - zn.minZ) / Math.max(0.001, zn.maxZ - zn.minZ)
+          : (x - zn.minX) / Math.max(0.001, zn.maxX - zn.minX);
+        return zn.y0 + (zn.y1 - zn.y0) * Math.max(0, Math.min(1, t));
+      }
+    }
+    return 0;
+  }
+
+  getZoneLabelAt(x, z) {
+    const zones = this.elevationZones;
+    if (!zones || zones.length === 0) return null;
+    for (let i = 0; i < zones.length; i++) {
+      const zn = zones[i];
+      if (zn.label && x >= zn.minX && x <= zn.maxX && z >= zn.minZ && z <= zn.maxZ) {
+        return zn.label;
+      }
+    }
+    return null;
+  }
+
+  _buildSandboxCanalAndUndergroundRing() {
+    // Continuous 1,000m+ perimeter ring around [±125..±143]:
+    //  • NORTH & SOUTH: Massive Open-Top Sunken Flooded Drainage Canals (depth -3.2m, water, bridges, 6 ramps)
+    //  • WEST: Massive Enclosed Underground Subway Tunnel (depth -3.4m, vaulted roof, tracks, crimson lights, 3 ramps)
+    //  • EAST: Massive Enclosed Underground Sewer & Catacombs (depth -3.4m, vaulted roof, drainage stream, 3 ramps)
+    const addPlane = (w, d, x, y, z, mat, flipCeil = false) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+      m.rotation.x = flipCeil ? Math.PI / 2 : -Math.PI / 2;
+      m.position.set(x, y, z);
+      if (!flipCeil) { m.receiveShadow = true; this.shootables.push(m); }
+      this.root.add(m);
+    };
+
+    // 1. NORTH & SOUTH MASSIVE FLOODED CANALS (z in [-144, -125] and [+125, +144], full width 288m!)
+    addPlane(288, 20, 0, -3.2, -134.5, this.mats.subVault);
+    addPlane(288, 20, 0, -3.2,  134.5, this.mats.subVault);
+    addPlane(286, 18.6, 0, -3.02, -134.5, this.mats.canalWater);
+    addPlane(286, 18.6, 0, -3.02,  134.5, this.mats.canalWater);
+    this._addElevationZone(-144, 144, -144, -125, -3.2, -3.2, 'flat', 'NORTH FLOODED CANAL — DEPTH -3.2m');
+    this._addElevationZone(-144, 144,  125,  144, -3.2, -3.2, 'flat', 'SOUTH FLOODED CANAL — DEPTH -3.2m');
+
+    // 2. WEST MASSIVE UNDERGROUND SUBWAY TUNNEL & EAST MASSIVE UNDERGROUND SEWER CATACOMBS (x in [±125..±144])
+    addPlane(20, 250, -134.5, -3.4, 0, this.mats.subVault);
+    addPlane(20, 250,  134.5, -3.4, 0, this.mats.subVault);
+    // Solid vaulted subterranean ceiling roofs overhead at y = +0.25m (true enclosed undergrounds!)
+    addPlane(20, 250, -134.5, 0.25, 0, this.mats.subVault, true);
+    addPlane(20, 250,  134.5, 0.25, 0, this.mats.subVault, true);
+    // Top cap slab on surface above underground tunnels (so looking from town shows concrete bunker roof)
+    addPlane(19.5, 250, -134.5, 0.35, 0, this.mats.concrete);
+    addPlane(19.5, 250,  134.5, 0.35, 0, this.mats.concrete);
+    // East Sewer central murky drainage stream
+    addPlane(4.6, 248, 136.5, -3.26, 0, this.mats.canalWater);
+    this._addElevationZone(-144, -125, -125, 125, -3.4, -3.4, 'flat', 'WEST UNDERGROUND SUBWAY — LEVEL B2');
+    this._addElevationZone( 125,  144, -125, 125, -3.4, -3.4, 'flat', 'EAST UNDERGROUND SEWER CATACOMBS — B2');
+
+    // West Subway twin steel rail tracks + vaulted concrete tunnel arches & crimson bulbs every 18m!
+    for (const rx of [-138.2, -136.6]) {
+      this._addBox(0.11, 0.12, 244, rx, -3.32, 0, this.mats.rust, false, false, false);
+    }
+    for (let z = -114; z <= 114; z += 18) {
+      this._addBox(18.5, 0.55, 0.8, -134.5, -0.05, z, this.mats.concrete, false, true, false);
+      this._addBox(18.5, 0.55, 0.8,  134.5, -0.05, z, this.mats.concrete, false, true, false);
+      if (Math.abs(z) % 36 === 6) {
+        this._addVirtualLight(0xff3322, 2.6, 15, 1.8, -134.5, -0.5, z);
+        this._addVirtualLight(0xffaa33, 2.4, 15, 1.8,  134.5, -0.5, z);
+      }
+    }
+    // Overhead steel pipe arches & sodium lights over North & South Flooded Canals
+    for (let x = -108; x <= 108; x += 36) {
+      this._addBox(0.65, 0.45, 19.0, x, 1.25, -134.5, this.mats.rust, false, true, false);
+      this._addBox(0.65, 0.45, 19.0, x, 1.25,  134.5, this.mats.rust, false, true, false);
+      this._addVirtualLight(0x88ccff, 2.2, 16, 1.8, x, 0.8, -134.5);
+      this._addVirtualLight(0x88ccff, 2.2, 16, 1.8, x, 0.8,  134.5);
+    }
+
+    // 3. 12 WIDE WALKABLE CONCRETE ACCESS RAMPS + Retaining Parapet Walls along ±125!
+    const rampCoords = [-76, 0, 76];
+    const buildRetainingWithRamps = (isHoriz, sideSign) => {
+      let cur = -125;
+      for (const rc of rampCoords) {
+        if (rc - 4.4 > cur) {
+          const len = (rc - 4.4) - cur;
+          const mid = (cur + (rc - 4.4)) * 0.5;
+          if (isHoriz) {
+            this._addBox(len, 4.1, 0.65, mid, -1.25, sideSign * 125.1, this.mats.concrete, true, true);
+          } else {
+            this._addBox(0.65, 4.3, len, sideSign * 125.1, -1.35, mid, this.mats.concrete, true, true);
+          }
+        }
+        // Build smooth 8m-wide sloped ramp from ±125 (y=0) down to ±133 (y=-3.2/-3.4)
+        if (isHoriz) {
+          if (sideSign < 0) this._addWalkRamp(rc - 4.0, rc + 4.0, -133, -125, -3.2, 0, 'z', 'NORTH CANAL ACCESS RAMP');
+          else              this._addWalkRamp(rc - 4.0, rc + 4.0,  125,  133, 0, -3.2, 'z', 'SOUTH CANAL ACCESS RAMP');
+        } else {
+          if (sideSign < 0) this._addWalkRamp(-133, -125, rc - 4.0, rc + 4.0, -3.4, 0, 'x', 'WEST SUBWAY STAIRS');
+          else              this._addWalkRamp( 125,  133, rc - 4.0, rc + 4.0, 0, -3.4, 'x', 'EAST SEWER STAIRS');
+        }
+        cur = rc + 4.4;
+      }
+      if (125 > cur) {
+        const len = 125 - cur;
+        const mid = (cur + 125) * 0.5;
+        if (isHoriz) {
+          this._addBox(len, 4.1, 0.65, mid, -1.25, sideSign * 125.1, this.mats.concrete, true, true);
+        } else {
+          this._addBox(0.65, 4.3, len, sideSign * 125.1, -1.35, mid, this.mats.concrete, true, true);
+        }
+      }
+    };
+    buildRetainingWithRamps(true, -1);  // North Canal retaining wall & 3 ramps
+    buildRetainingWithRamps(true,  1);  // South Canal retaining wall & 3 ramps
+    buildRetainingWithRamps(false, -1); // West Underground Subway wall & 3 ramps
+    buildRetainingWithRamps(false,  1); // East Underground Sewer wall & 3 ramps
+  }
+
+  // =========================================================================
+  // NO MORE ROOM IN HELL (NMRiH) OBJECTIVE ESCAPE MAPS (4 Massive 5-Sector Maps!)
+  // =========================================================================
+  _addNmoSectorDivider(z, gateId, label, openStyle = 'swing', visualKind = 'chain', interactable = true, floorY = 0) {
+    // Solid concrete/steel perimeter divider wings spanning [-44, -4.2] and [+4.2, +44] (sealed tight down to floorY!)
+    const wallH = 5.2 - floorY;
+    const wallCy = floorY + wallH * 0.5;
+    this._addBox(39.8, wallH, 0.72, -24.1, wallCy, z, this.mats.concrete, true, true);
+    this._addBox(39.8, wallH, 0.72, 24.1, wallCy, z, this.mats.concrete, true, true);
     // Steel gateway frame pillars & overhead header beam
-    this._addBox(0.55, 5.2, 0.95, -4.3, 2.6, z, this.mats.metalDark, true, true);
-    this._addBox(0.55, 5.2, 0.95, 4.3, 2.6, z, this.mats.metalDark, true, true);
+    this._addBox(0.55, wallH, 0.95, -4.3, wallCy, z, this.mats.metalDark, true, true);
+    this._addBox(0.55, wallH, 0.95, 4.3, wallCy, z, this.mats.metalDark, true, true);
     this._addBox(9.2, 0.75, 1.05, 0, 4.85, z, this.mats.containerOchre, false, true);
 
     // Dynamic status LED indicator (Red when locked -> Bright Green when opened!)
@@ -2232,9 +2404,9 @@ export class BlackoutVillage {
     // Dynamic moving gate leaf (marked userData.dynamic=true so static batcher preserves its animation!)
     const leafPivot = new THREE.Group();
     if (openStyle === 'swing') {
-      leafPivot.position.set(-4.0, 0, z);
+      leafPivot.position.set(-4.0, floorY, z);
     } else {
-      leafPivot.position.set(0, 0, z);
+      leafPivot.position.set(0, floorY, z);
     }
     const leafX = openStyle === 'swing' ? 4.0 : 0;
 
@@ -2296,23 +2468,23 @@ export class BlackoutVillage {
     this.root.add(leafPivot);
 
     const collider = { minX: -4.2, maxX: 4.2, minZ: z - 0.65, maxZ: z + 0.65, maxY: 4.8, disabled: false };
-    const lightBlocker = { minX: -4.2, maxX: 4.2, minY: 0, maxY: 4.8, minZ: z - 0.55, maxZ: z + 0.55, disabled: false };
+    const lightBlocker = { minX: -4.2, maxX: 4.2, minY: floorY, maxY: 4.8, minZ: z - 0.55, maxZ: z + 0.55, disabled: false };
     this.colliders.push(collider);
     this.lightBlockers.push(lightBlocker);
 
     this.nmoGates[gateId] = {
-      id: gateId, label, z, openStyle,
+      id: gateId, label, z, openStyle, floorY,
       leafPivot, ledMat, ledLight, collider, lightBlocker,
       opened: false, openAnim: 0,
-      pos: new THREE.Vector3(0, 1.5, z)
+      pos: new THREE.Vector3(0, 1.5 + floorY, z)
     };
 
     if (interactable) {
       this.interactables.push({
         id: gateId,
         label,
-        pos: new THREE.Vector3(0, 1.2, z + 2.1),
-        radius: 4.0,
+        pos: new THREE.Vector3(0, 1.2 + floorY, z + 2.1),
+        radius: 4.2,
         isNmoGate: true
       });
     }
@@ -2344,7 +2516,7 @@ export class BlackoutVillage {
       g.ledLight.color.setHex(0xff2418);
       g.leafPivot.visible = true;
       g.leafPivot.rotation.set(0, 0, 0);
-      g.leafPivot.position.set(g.openStyle === 'swing' ? -4.0 : 0, 0, g.z);
+      g.leafPivot.position.set(g.openStyle === 'swing' ? -4.0 : 0, g.floorY || 0, g.z);
     }
     if (anyChanged) {
       this._buildSpatialGrid();
@@ -2594,10 +2766,258 @@ export class BlackoutVillage {
     }
   }
 
+  _buildNmoCanalsMap() {
+    // MASSIVE FLOODED DRAINAGE CANALS (244m, 5 sectors, 4 locked floodgates, 22 buildings!)
+    // Side concrete towpath decks at y=0 (leaving central x in [-5.6, +5.6] open for the real 2.4m-deep sunken flooded canal!)
+    const addDeck = (w, d, x, z, y, mat = this.mats.dockAsphalt) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+      this.shootables.push(m);
+    };
+    // West & East elevated towpaths (y = 0)
+    addDeck(46, 260, -28.6, 0, 0, this.mats.dockAsphalt);
+    addDeck(46, 260,  28.6, 0, 0, this.mats.dockAsphalt);
+    // Spawn & Extraction level plazas bridging across x in [-5.6, +5.6] at ends
+    addDeck(11.4, 24, 0,  118, 0, this.mats.concrete);
+    addDeck(11.4, 24, 0, -114, 0, this.mats.concrete);
+
+    // Real sunken flooded canal bed (x in [-5.6, +5.6], z in [-102, +106], depth -2.4m!)
+    const canalBed = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 208), this.mats.subVault);
+    canalBed.rotation.x = -Math.PI / 2;
+    canalBed.position.set(0, -2.4, 2);
+    canalBed.receiveShadow = true;
+    this.root.add(canalBed);
+    this.shootables.push(canalBed);
+
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 208), this.mats.canalWater);
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(0, -2.24, 2);
+    this.root.add(water);
+
+    this._addElevationZone(-5.6, 5.6, -100, 100, -2.4, -2.4, 'flat', 'FLOODED DRAINAGE CANAL — DEPTH -2.4m');
+    // Smooth entry/exit concrete ramps at South Spawn (+100..+106) and North Extraction (-102..-96)
+    this._addWalkRamp(-4.2, 4.2, 100, 106, -2.4, 0, 'z', 'CANAL ACCESS RAMP');
+    this._addWalkRamp(-4.2, 4.2, -102, -96, 0, -2.4, 'z', 'EVAC DOCK RAMP');
+
+    // Canal retaining embankments + 5 Sector Side Stair-Ramps & Steel Footbridges!
+    const rampZs = [96, 51, 2, -49, -86];
+    let curZ = -102;
+    for (const rz of rampZs.slice().sort((a, b) => a - b)) {
+      if (rz - 4.2 > curZ) {
+        const len = (rz - 4.2) - curZ;
+        const mid = (curZ + (rz - 4.2)) * 0.5;
+        this._addBox(0.55, 2.75, len, -5.65, -1.15, mid, this.mats.concrete, true, true);
+        this._addBox(0.55, 2.75, len,  5.65, -1.15, mid, this.mats.concrete, true, true);
+      }
+      // Wide walkable concrete side-ramps climbing smoothly between canal bed (-2.4m) and towpaths (0m)!
+      this._addWalkRamp(-8.2, -3.2, rz - 3.6, rz + 3.6, 0, -2.4, 'x', 'WEST CANAL STAIRS');
+      this._addWalkRamp( 3.2,  8.2, rz - 3.6, rz + 3.6, -2.4, 0, 'x', 'EAST CANAL STAIRS');
+      // Overhead steel drainage pipe arch for gritty canal skyline
+      this._addBox(12.2, 0.42, 0.55, 0, 4.35, rz, this.mats.rust, false, true, false);
+      curZ = rz + 4.2;
+    }
+    if (106 > curZ) {
+      const len = 106 - curZ;
+      const mid = (curZ + 106) * 0.5;
+      this._addBox(0.55, 2.75, len, -5.65, -1.15, mid, this.mats.concrete, true, true);
+      this._addBox(0.55, 2.75, len,  5.65, -1.15, mid, this.mats.concrete, true, true);
+    }
+
+    const cConc = { extMat: this.mats.concrete, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const cRed  = { extMat: this.mats.containerRed, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const cBlue = { extMat: this.mats.containerBlue, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const cWood = { extMat: this.mats.woodExt, floorMat: this.mats.floor, flatRoof: true, stone: false };
+
+    // 22 Canal-Side Enterable Structures across all 5 Sectors!
+    this._buildHouse({ ...cConc, id: 's1_w1', name: 'SOUTH SLUICE CONTROL',    x: -16.0, z: 105, w: 10.2, d: 9.0, h: 4.1, doorSide: 'E', lightType: 'warm', graffiti: ['WRENCH', 'SLUICE'] });
+    this._buildHouse({ ...cBlue, id: 's1_e1', name: 'CANAL LOCKKEEPER HUT',    x:  16.0, z: 105, w: 10.2, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...cWood, id: 's1_w2', name: 'FLOODGATE BOATHOUSE',     x: -16.0, z:  86, w: 10.2, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...cConc, id: 's1_e2', name: 'DRAINAGE GEAR SHED',      x:  16.0, z:  86, w: 10.2, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none' });
+
+    this._buildHouse({ ...cRed,  id: 's2_w1', name: 'WEST PUMP STATION A',     x: -16.2, z:  62, w: 10.8, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'red', graffiti: ['3 BATTERIES', 'PUMP'] });
+    this._buildHouse({ ...cConc, id: 's2_e1', name: 'SEWER FILTRATION HALL',   x:  16.2, z:  62, w: 10.6, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'clinic' });
+    this._buildHouse({ ...cBlue, id: 's2_w2', name: 'TURBINE VALVE HOUSE',     x: -16.2, z:  40, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...cConc, id: 's2_e2', name: 'CANAL SUBSTATION ROOM',   x:  16.2, z:  40, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+
+    this._buildHouse({ ...cConc, id: 's3_w1', name: 'HARBOR MAINTENANCE BAY',  x: -16.2, z:  14, w: 11.0, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'clinic', graffiti: ['BREAKERS', 'LOCK 3'] });
+    this._buildHouse({ ...cWood, id: 's3_e1', name: 'CANAL WAREHOUSE 04',      x:  16.2, z:  14, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...cBlue, id: 's3_w2', name: 'BARGE REPAIR DOCKHOUSE',  x: -16.2, z:  -9, w: 10.6, d: 9.0, h: 4.1, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...cRed,  id: 's3_e2', name: 'STORM DRAIN WATCHPOST',   x:  16.2, z:  -9, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'warm' });
+
+    this._buildHouse({ ...cConc, id: 's4_w1', name: 'LOWER OVERFLOW VAULT',    x: -16.2, z: -33, w: 10.8, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...cBlue, id: 's4_e1', name: 'LOCKMASTER QUARTERS',     x:  16.2, z: -33, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
+    this._buildHouse({ ...cRed,  id: 's4_w2', name: 'DEMOLITION BARGES SHED',  x: -16.2, z: -49, w: 11.0, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'clinic', graffiti: ['C4 DAM #1', 'BLAST'] });
+    this._buildHouse({ ...cConc, id: 's4_e2', name: 'FLOODED PIPE GALLERY',    x:  16.2, z: -49, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...cWood, id: 's4_w3', name: 'CANAL PUMP ANNEX B',      x: -16.2, z: -64, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...cConc, id: 's4_e3', name: 'SPILLWAY EXPLOSIVES HUT', x:  16.2, z: -64, w: 10.6, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'warm', graffiti: ['C4 DAM #2', 'DAM'] });
+
+    this._buildHouse({ ...cBlue, id: 's5_w1', name: 'EVAC DOCK HARBORMASTER',  x: -16.5, z: -86, w: 10.8, d: 9.4, h: 4.3, doorSide: 'E', lightType: 'clinic' });
+    this._buildHouse({ ...cConc, id: 's5_e1', name: 'COAST GUARD TRIAGE',      x:  16.5, z: -86, w: 10.8, d: 9.4, h: 4.3, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...cRed,  id: 's5_w2', name: 'NORTH CANAL LIGHTHOUSE',  x: -16.5, z: -104, w: 10.6, d: 9.2, h: 4.4, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...cConc, id: 's5_e2', name: 'EVAC BOAT MUNITIONS',     x:  16.5, z: -104, w: 10.6, d: 9.2, h: 4.2, doorSide: 'W', lightType: 'none' });
+
+    // 4 Physical Canal Floodgates & Collapsed Dam Barriers!
+    this._addNmoSectorDivider( 74, 'nmo_gate_1', 'CANAL FLOODGATE #1', 'slide_up', 'shutter', true, -2.5);
+    this._addNmoSectorDivider( 26, 'nmo_gate_2', 'MAIN SLUICE BARRIER #2', 'slide_up', 'airlock', false, -2.5);
+    this._addNmoSectorDivider(-22, 'nmo_gate_3', 'CANAL LOCK GATE #3', 'swing', 'chain', true, -2.5);
+    this._addNmoSectorDivider(-74, 'nmo_gate_4', 'COLLAPSED CANAL DAM', 'breach', 'barricade', true, -2.5);
+
+    this._buildNmoSharedGenAndExtract('POWER DRAINAGE PUMP CONSOLE', 'SIGNAL EVACUATION BOAT (65s)', false);
+
+    // Canal Containers, Silos & Sandbags (strictly clear of all 22 doorways & canal ramps!)
+    this._addShippingContainer(-30.0,  62.0, true, 'containerBlue', false);
+    this._addShippingContainer( 30.0,  14.0, true, 'containerRed', false);
+    this._addShippingContainer(-30.0, -49.0, true, 'containerOlive', false);
+    this._addFuelSilo(-32, -104, 2.8, 6.5);
+    this._addFuelSilo( 32, -104, 2.8, 6.5);
+    this._addSandbagWall(-4.2, -102.0, 4, false);
+    this._addSandbagWall( 4.2, -102.0, 4, false);
+
+    for (let z = -122; z <= 122; z += 12) {
+      const seg = Math.min(12, 122 - z + 6);
+      this._addBox(0.7, 6.2, seg, -44, 3.1, z, this.mats.concrete, true, true);
+      this._addBox(0.7, 6.2, seg,  44, 3.1, z, this.mats.concrete, true, true);
+    }
+    for (let x = -44; x <= 44; x += 12) {
+      const seg = Math.min(12, 44 - x + 6);
+      this._addBox(seg, 6.2, 0.7, x, 3.1, -122, this.mats.concrete, true, true);
+      this._addBox(seg, 6.2, 0.7, x, 3.1,  122, this.mats.concrete, true, true);
+    }
+  }
+
+  _buildNmoSubwayMap() {
+    // MASSIVE UNDERGROUND SUBWAY & SEWER COMPLEX (244m enclosed subterranean marathon, 5 sectors, 4 gates, 22 rooms!)
+    const addDeck = (w, d, x, z, y, mat = this.mats.hospFloor) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+      this.shootables.push(m);
+    };
+    // Elevated Station Platforms at y = 0 (leaving x in [-5.0, +5.0] open for the sunken Subway Track Pit!)
+    addDeck(46, 260, -28.0, 0, 0, this.mats.hospFloor);
+    addDeck(46, 260,  28.0, 0, 0, this.mats.hospFloor);
+    addDeck(10.4, 24, 0,  118, 0, this.mats.concrete);
+    addDeck(10.4, 24, 0, -114, 0, this.mats.concrete);
+
+    // Sunken Twin-Track Subway Pit (y = -1.6m) + Steel Rails!
+    const pit = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 208), this.mats.subVault);
+    pit.rotation.x = -Math.PI / 2;
+    pit.position.set(0, -1.6, 2);
+    pit.receiveShadow = true;
+    this.root.add(pit);
+    this.shootables.push(pit);
+    for (const rx of [-2.8, -1.4, 1.4, 2.8]) {
+      this._addBox(0.11, 0.12, 198, rx, -1.54, 2, this.mats.rust, false, false, false);
+    }
+
+    // Solid Enclosed Vaulted Underground Subway Ceiling (y = 5.45m) + Heavy Structural Ribs!
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(90, 248), this.mats.subVault);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.set(0, 5.45, 0);
+    this.root.add(ceil);
+    for (let rz = -114; rz <= 114; rz += 10) {
+      this._addBox(24.0, 0.65, 0.8, 0, 5.15, rz, this.mats.concrete, false, true, false);
+      if (Math.abs(rz) % 20 === 10) {
+        this._addVirtualLight(0xff3322, 2.4, 14, 1.8, 0, 4.6, rz);
+      }
+    }
+
+    this._addElevationZone(-5.0, 5.0, -100, 100, -1.6, -1.6, 'flat', 'UNDERGROUND SUBWAY TRACK PIT — LEVEL B2');
+    this._addWalkRamp(-4.0, 4.0, 100, 106, -1.6, 0, 'z', 'SUBWAY TRACK RAMP');
+    this._addWalkRamp(-4.0, 4.0, -102, -96, 0, -1.6, 'z', 'SURFACE EXIT RAMP');
+
+    // Platform retaining curbs & 5 Sector Platform Stair-Ramps
+    const rampZs = [96, 51, 2, -49, -86];
+    let curZ = -102;
+    for (const rz of rampZs.slice().sort((a, b) => a - b)) {
+      if (rz - 4.2 > curZ) {
+        const len = (rz - 4.2) - curZ;
+        const mid = (curZ + (rz - 4.2)) * 0.5;
+        this._addBox(0.45, 1.85, len, -5.05, -0.78, mid, this.mats.concrete, true, true);
+        this._addBox(0.45, 1.85, len,  5.05, -0.78, mid, this.mats.concrete, true, true);
+      }
+      this._addWalkRamp(-7.6, -2.8, rz - 3.6, rz + 3.6, 0, -1.6, 'x', 'WEST PLATFORM STAIRS');
+      this._addWalkRamp( 2.8,  7.6, rz - 3.6, rz + 3.6, -1.6, 0, 'x', 'EAST PLATFORM STAIRS');
+      curZ = rz + 4.2;
+    }
+    if (106 > curZ) {
+      const len = 106 - curZ;
+      const mid = (curZ + 106) * 0.5;
+      this._addBox(0.45, 1.85, len, -5.05, -0.78, mid, this.mats.concrete, true, true);
+      this._addBox(0.45, 1.85, len,  5.05, -0.78, mid, this.mats.concrete, true, true);
+    }
+
+    const sC = { extMat: this.mats.subVault, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const sB = { extMat: this.mats.containerBlue, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const sR = { extMat: this.mats.containerRed, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const sO = { extMat: this.mats.concrete, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+
+    // 22 Subterranean Subway Station Rooms & Maintenance Vaults!
+    this._buildHouse({ ...sC, id: 's1_w1', name: 'SOUTH TICKET CONCOURSE',   x: -15.5, z: 105, w: 10.2, d: 9.0, h: 4.1, doorSide: 'E', lightType: 'red', graffiti: ['KEYCARD', 'BOOTH'] });
+    this._buildHouse({ ...sB, id: 's1_e1', name: 'TRANSIT POLICE KIOSK',     x:  15.5, z: 105, w: 10.2, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...sO, id: 's1_w2', name: 'TURNSTILE TOKEN OFFICE',   x: -15.5, z:  86, w: 10.2, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...sC, id: 's1_e2', name: 'COMMUTER LOCKER HALL',     x:  15.5, z:  86, w: 10.2, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none' });
+
+    this._buildHouse({ ...sR, id: 's2_w1', name: 'THIRD-RAIL BATTERY ROOM',  x: -15.8, z:  62, w: 10.8, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'clinic', graffiti: ['3 CELLS', 'POWER'] });
+    this._buildHouse({ ...sC, id: 's2_e1', name: 'SIGNAL RELAY GALLERY',     x:  15.8, z:  62, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...sB, id: 's2_w2', name: 'TRANSFORMER VAULT B2',     x: -15.8, z:  40, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...sO, id: 's2_e2', name: 'SUBWAY POWER SUBSTATION',  x:  15.8, z:  40, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
+
+    this._buildHouse({ ...sO, id: 's3_w1', name: 'TRACK MAINTENANCE DEPOT',  x: -15.8, z:  14, w: 11.0, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'warm', graffiti: ['CUTTER', 'BULKHEAD'] });
+    this._buildHouse({ ...sB, id: 's3_e1', name: 'DERAILED CAR STORAGE',     x:  15.8, z:  14, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...sC, id: 's3_w2', name: 'UNDERGROUND SEWER SUMP',   x: -15.8, z:  -9, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...sR, id: 's3_e2', name: 'METRO SECURITY ARMORY',    x:  15.8, z:  -9, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
+
+    this._buildHouse({ ...sC, id: 's4_w1', name: 'DEEP CATACOMB ANNEX',      x: -15.8, z: -33, w: 10.8, d: 9.0, h: 4.3, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...sB, id: 's4_e1', name: 'EMERGENCY VENT CHAMBER',   x:  15.8, z: -33, w: 10.6, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'clinic' });
+    this._buildHouse({ ...sO, id: 's4_w2', name: 'WELDING SHOP TUNNEL',      x: -15.8, z: -49, w: 11.0, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'warm', graffiti: ['TANK #1', 'TORCH'] });
+    this._buildHouse({ ...sR, id: 's4_e2', name: 'QUARANTINE BIO-LOCKER',    x:  15.8, z: -49, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
+    this._buildHouse({ ...sC, id: 's4_w3', name: 'ABANDONED LINE C VAULT',   x: -15.8, z: -64, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...sO, id: 's4_e3', name: 'PRESSURIZED GAS VAULT',    x:  15.8, z: -64, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'warm', graffiti: ['TANK #2', 'HATCH'] });
+
+    this._buildHouse({ ...sB, id: 's5_w1', name: 'SURFACE SHAFT CONTROL',    x: -16.2, z: -86, w: 10.8, d: 9.4, h: 4.4, doorSide: 'E', lightType: 'clinic' });
+    this._buildHouse({ ...sC, id: 's5_e1', name: 'EVACUATION MEDICAL BAY',   x:  16.2, z: -86, w: 10.8, d: 9.4, h: 4.4, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...sR, id: 's5_w2', name: 'ESCALATOR MACHINE ROOM',   x: -16.2, z: -104, w: 10.6, d: 9.2, h: 4.4, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...sO, id: 's5_e2', name: 'SURFACE EXIT MUNITIONS',   x:  16.2, z: -104, w: 10.6, d: 9.2, h: 4.4, doorSide: 'W', lightType: 'none' });
+
+    // 4 Physical Subway Security & Blast Barriers!
+    this._addNmoSectorDivider( 74, 'nmo_gate_1', 'TURNSTILE SECURITY GATE', 'slide_side', 'airlock', true, -1.7);
+    this._addNmoSectorDivider( 26, 'nmo_gate_2', 'SUBWAY BLAST SHUTTER B', 'slide_up', 'shutter', false, -1.7);
+    this._addNmoSectorDivider(-22, 'nmo_gate_3', 'TUNNEL BULKHEAD DOOR C', 'slide_side', 'airlock', true, -1.7);
+    this._addNmoSectorDivider(-74, 'nmo_gate_4', 'WELDED SURFACE HATCH', 'breach', 'grate', true, -1.7);
+
+    this._buildNmoSharedGenAndExtract('RESTORE THIRD-RAIL SUBSTATION', 'ACTIVATE SURFACE ESCAPE SHAFT (70s)', true);
+
+    // Subway Cover & Atmospheric Props (strictly clear of all doorways & ramps!)
+    this._addSandbagWall(-4.2, -102.0, 4, false);
+    this._addSandbagWall( 4.2, -102.0, 4, false);
+    this._addShippingContainer(-30.0,  62.0, true, 'containerBlue', false);
+    this._addShippingContainer( 30.0,  14.0, true, 'containerRed', false);
+    this._addShippingContainer(-30.0, -49.0, true, 'containerOlive', false);
+
+    for (let z = -122; z <= 122; z += 12) {
+      const seg = Math.min(12, 122 - z + 6);
+      this._addBox(0.7, 5.8, seg, -44, 2.9, z, this.mats.subVault, true, true);
+      this._addBox(0.7, 5.8, seg,  44, 2.9, z, this.mats.subVault, true, true);
+    }
+    for (let x = -44; x <= 44; x += 12) {
+      const seg = Math.min(12, 44 - x + 6);
+      this._addBox(seg, 5.8, 0.7, x, 2.9, -122, this.mats.subVault, true, true);
+      this._addBox(seg, 5.8, 0.7, x, 2.9,  122, this.mats.subVault, true, true);
+    }
+  }
+
   _buildNmoPickups() {
     const byId = {};
     for (const h of this.houses) byId[h.id] = h;
     const isShelter = this.mapId === 'nmo_shelter';
+    const isCanals = this.mapId === 'nmo_canals';
+    const isSubway = this.mapId === 'nmo_subway';
 
     const addPk = (id, kind, houseId, offset, extra = {}) => {
       const h = byId[houseId];
@@ -2615,33 +3035,38 @@ export class BlackoutVillage {
     };
 
     // === CHAINED 7-STAGE NMRiH OBJECTIVE TOOLS & PARTS (Sectors 1 -> 2 -> 3 -> 4 -> 5) ===
+    const t1Label = isShelter ? 'SECURITY OVERRIDE KEYCARD' : isCanals ? 'SLUICE VALVE WRENCH' : isSubway ? 'METRO MASTER KEYCARD' : 'HEAVY BOLT CUTTERS';
+    const pLabel  = isShelter ? 'REACTOR FUSE PACK' : isCanals ? 'PUMP BATTERY PACK' : isSubway ? 'THIRD-RAIL POWER CELL' : 'GASOLINE CAN';
+    const t2Label = isShelter ? 'SUB-LEVEL OVERRIDE MODULE' : isCanals ? 'HEAVY BOLT BREAKERS' : isSubway ? 'HYDRAULIC TUNNEL CUTTER' : 'HYDRAULIC BREACH JAWS';
+    const bLabel  = (isShelter || isSubway) ? 'ACETYLENE WELDING TANK' : isCanals ? 'C4 DAM CHARGE' : 'C4 DETONATOR CORE';
+
     addPk('nmo_tool_1', 'nmo_tool_1', 's1_w1', [1.8, 0.36, 1.8], {
-      visual: isShelter ? 'dogtag' : 'nmo_cutters',
-      label: isShelter ? 'SECURITY OVERRIDE KEYCARD' : 'HEAVY BOLT CUTTERS'
+      visual: (isShelter || isSubway) ? 'dogtag' : 'nmo_cutters',
+      label: t1Label
     });
     addPk('nmo_part_1', 'nmo_part', 's2_w1', [1.8, 0.36, -1.8], {
-      visual: isShelter ? 'fuse' : 'nmo_fuel',
-      label: isShelter ? 'REACTOR FUSE PACK #1' : 'GASOLINE CAN #1'
+      visual: (isShelter || isSubway || isCanals) ? 'fuse' : 'nmo_fuel',
+      label: `${pLabel} #1`
     });
     addPk('nmo_part_2', 'nmo_part', 's2_e1', [-1.8, 0.36, 1.8], {
-      visual: isShelter ? 'fuse' : 'nmo_fuel',
-      label: isShelter ? 'REACTOR FUSE PACK #2' : 'GASOLINE CAN #2'
+      visual: (isShelter || isSubway || isCanals) ? 'fuse' : 'nmo_fuel',
+      label: `${pLabel} #2`
     });
     addPk('nmo_part_3', 'nmo_part', 's2_w2', [1.8, 0.36, 1.8], {
-      visual: isShelter ? 'fuse' : 'nmo_fuel',
-      label: isShelter ? 'REACTOR FUSE PACK #3' : 'GASOLINE CAN #3'
+      visual: (isShelter || isSubway || isCanals) ? 'fuse' : 'nmo_fuel',
+      label: `${pLabel} #3`
     });
     addPk('nmo_tool_2', 'nmo_tool_2', 's3_w1', [1.8, 0.36, 1.8], {
       visual: isShelter ? 'blackbox' : 'nmo_cutters',
-      label: isShelter ? 'SUB-LEVEL OVERRIDE MODULE' : 'HYDRAULIC BREACH JAWS'
+      label: t2Label
     });
     addPk('nmo_breach_1', 'nmo_breach', 's4_w2', [1.8, 0.36, 1.8], {
-      visual: isShelter ? 'nmo_welder' : 'blackbox',
-      label: isShelter ? 'ACETYLENE WELDING TANK #1' : 'C4 DETONATOR CORE #1'
+      visual: (isShelter || isSubway) ? 'nmo_welder' : 'blackbox',
+      label: `${bLabel} #1`
     });
     addPk('nmo_breach_2', 'nmo_breach', 's4_e3', [-1.8, 0.36, -1.8], {
-      visual: isShelter ? 'nmo_welder' : 'blackbox',
-      label: isShelter ? 'ACETYLENE WELDING TANK #2' : 'C4 DETONATOR CORE #2'
+      visual: (isShelter || isSubway) ? 'nmo_welder' : 'blackbox',
+      label: `${bLabel} #2`
     });
 
     // === PROGRESSIVE SCAVENGEABLE ARSENAL ACROSS ALL 5 SECTORS ===
@@ -2920,7 +3345,7 @@ export class BlackoutVillage {
     addPickup('wpn_spas12_hardware', 'weapon', 'hardware', 'table', { weaponId: 'spas12', label: 'SPAS-12 COMBAT SHOTGUN' });
     addPickup('wpn_vector_bus', 'weapon', 'busdepot', 'table', { weaponId: 'vector', label: 'KRISS VECTOR .45' });
 
-    // Extra high-tier weapons, ammo & medkits across the 8 Far-Outer District Buildings (248m maps!)
+    // Extra high-tier weapons, ammo & medkits across the 8 Far-Outer District Buildings (288m maps!)
     addPickup('wpn_m249_farnw',    'weapon', 'far_nw', 'table', { weaponId: 'm249',    label: 'M249 SAW LMG' });
     addPickup('wpn_barrett_farne', 'weapon', 'far_ne', 'table', { weaponId: 'barrett', label: 'M82A1 .50 CAL SNIPER' });
     addPickup('wpn_scar_farse',    'weapon', 'far_se', 'table', { weaponId: 'scar',    label: 'SCAR-H 7.62 BATTLE RIFLE' });
@@ -2929,6 +3354,27 @@ export class BlackoutVillage {
     addPickup('wpn_deagle_fare',   'weapon', 'far_e',  'table', { weaponId: 'deagle',  label: 'DESERT EAGLE .50 AE' });
     addPickup('wpn_m4a1_fars',     'weapon', 'far_s',  'table', { weaponId: 'm4a1',    label: 'M4A1 SOPMOD CARBINE' });
     addPickup('wpn_sniper_farw',   'weapon', 'far_w',  'table', { weaponId: 'sniper',  label: 'M24 HUNTING RIFLE' });
+
+    // Bonus Underground Subway, Sewer Catacombs & Flooded Canal supply caches (rewards exploring below ground!)
+    const addWorldPickup = (id, kind, x, y, z, label, extra = {}) => {
+      const base = new THREE.Vector3(x, y, z);
+      const mesh = this._createPickupVisual(kind, extra.weaponId);
+      mesh.position.copy(base);
+      this.root.add(mesh);
+      this.pickups.push({
+        id, kind, weaponId: extra.weaponId || null,
+        missionOnly: extra.missionOnly || null,
+        label, houseName: extra.zoneName || 'Underground',
+        pos: base, mesh, collected: false, active: true
+      });
+    };
+    addWorldPickup('wpn_canal_n_m249', 'weapon', 0, -2.9, -135, 'M249 SAW LMG', { weaponId: 'm249', zoneName: 'North Flooded Canal' });
+    addWorldPickup('ammo_canal_n', 'ammo', -26, -2.9, -136, 'AMMO CRATE', { zoneName: 'North Flooded Canal' });
+    addWorldPickup('med_canal_s', 'medkit', 0, -2.9, 136, 'TRAUMA MEDKIT', { zoneName: 'South Flooded Canal' });
+    addWorldPickup('wpn_sub_w_barrett', 'weapon', -135, -3.1, 0, 'M82A1 .50 CAL SNIPER', { weaponId: 'barrett', zoneName: 'West Subway Tunnel' });
+    addWorldPickup('ammo_sub_w', 'ammo', -136, -3.1, -30, 'AMMO CRATE', { zoneName: 'West Subway Tunnel' });
+    addWorldPickup('wpn_sewer_e_spas', 'weapon', 135, -3.1, 0, 'SPAS-12 COMBAT SHOTGUN', { weaponId: 'spas12', zoneName: 'East Sewer Catacombs' });
+    addWorldPickup('med_sewer_e', 'medkit', 136, -3.1, 30, 'TRAUMA MEDKIT', { zoneName: 'East Sewer Catacombs' });
 
     // AMMO & MEDKITS across Inner, Mid, Outer & Far-Outer Sectors (Medkits also grant Bandages + Phalanx Pills!)
     addPickup('ammo_store', 'ammo', 'store', [-2.2, 0.3, -1.8], { label: 'AMMO CRATE' });
@@ -3464,7 +3910,7 @@ export class BlackoutVillage {
     return null;
   }
 
-  findPath(sx, sz, gx, gz, maxExpanded = 2800) {
+  findPath(sx, sz, gx, gz, maxExpanded = 3600) {
     const n = this._nav;
     if (!n) return null;
 
@@ -3845,11 +4291,11 @@ export class BlackoutVillage {
         if (g.openStyle === 'swing') {
           g.leafPivot.rotation.y = -ease * 1.62;
         } else if (g.openStyle === 'slide_up') {
-          g.leafPivot.position.y = ease * 3.85;
+          g.leafPivot.position.y = (g.floorY || 0) + ease * (4.4 - (g.floorY || 0));
         } else if (g.openStyle === 'slide_side') {
           g.leafPivot.position.x = ease * 7.8;
         } else if (g.openStyle === 'breach') {
-          g.leafPivot.position.y = -ease * 2.6;
+          g.leafPivot.position.y = (g.floorY || 0) - ease * 2.6;
           g.leafPivot.rotation.x = -ease * 1.2;
           if (g.openAnim >= 0.96) g.leafPivot.visible = false;
         }

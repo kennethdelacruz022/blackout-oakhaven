@@ -621,8 +621,12 @@ export class RemotePlayerAvatar {
       this.group.rotation.z = 0;
     }
 
+    if (this.isBot && world && typeof world.getGroundY === 'function') {
+      const gy = world.getGroundY(this.pos.x, this.pos.z);
+      this.pos.y += (gy - this.pos.y) * (1 - Math.exp(-14 * dt));
+    }
     const moved = this.group.position.distanceTo(this.pos);
-    this.group.position.copy(this.pos);
+    this.group.position.lerp(this.pos, 1 - Math.exp(-22 * dt));
     this.group.rotation.y = this.yaw;
     this.aimPivot.rotation.x = Math.max(-1.1, Math.min(1.1, this.pitch));
     this.aimPivot.position.y = this.crouching ? 1.15 : 1.45;
@@ -1114,7 +1118,11 @@ export class HorrorEnemy {
       this.staggerVel.z *= damp;
     }
 
-    this.group.position.copy(this.pos);
+    if (world && typeof world.getGroundY === 'function') {
+      const gy = world.getGroundY(this.pos.x, this.pos.z);
+      this.pos.y += (gy - this.pos.y) * (1 - Math.exp(-14 * dt));
+    }
+    this.group.position.lerp(this.pos, 1 - Math.exp(-22 * dt));
     this.group.rotation.y = this.smoothYaw;
 
     // Advance attack animation timer

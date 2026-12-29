@@ -74,6 +74,10 @@ class BlackoutGame {
       alive: true,
       respawnTimer: 0,
       kills: 0,
+      headshots: 0,
+      wardensKilled: 0,
+      deaths: 0,
+      score: 0,
       stepPhase: 0,
       lastStepCycle: 0,
       bloodAlpha: 0,
@@ -115,6 +119,15 @@ class BlackoutGame {
     this.enemySyncTimer = 0;
     this.nearestInteract = null;
     this.introTimer = 0;
+    this.scoreboardOpen = false;
+    this._chatOpen = false;
+    this._chatActiveThread = 'global'; // 'global' or peerId / targetKey
+    this._chatGlobalMsgs = [{
+      sys: true,
+      text: 'Welcome to Global Chat! Tap any player name or Online User to start a Private DM.'
+    }];
+    this._chatGlobalUnread = 0;
+    this._chatDms = this._loadChatDms(); // { [key]: { id, name, unread, msgs: [...] } }
 
     this.mission = this._makeFreshMissionState(MISSIONS[0].id);
 
@@ -438,13 +451,17 @@ class BlackoutGame {
       },
       onDirectoryReady: () => {
         this._flushPendingFriendRequests();
+        if (this._chatOpen) this._renderChatModal();
       },
       onSocialTick: () => {
         this._flushPendingFriendRequests();
       },
       onFriendRequest: (req) => this._onIncomingFriendRequest(req),
       onFriendAccepted: (acc) => this._onFriendAccepted(acc),
-      onRoomInvite: (inv) => this._onIncomingRoomInvite(inv)
+      onRoomInvite: (inv) => this._onIncomingRoomInvite(inv),
+      onGlobalChat: (msg) => this._onIncomingGlobalChat(msg),
+      onPrivateChat: (msg) => this._onIncomingPrivateChat(msg),
+      onOnlineUsers: () => { if (this._chatOpen) this._renderChatModal(); }
     }, {
       playerId: this.settings.playerId,
       playerName: this.settings.playerName
@@ -859,6 +876,11 @@ class BlackoutGame {
       titleEl.textContent = `📩 INVITE FROM ${item.fromName}`;
       subEl.textContent = `Room ${item.room} • ${item.mapName} (${item.diffTag})${item.inGame ? ' • IN GAME' : ''}`;
       accBtn.textContent = 'ACCEPT & JOIN';
+    } else if (item.type === 'dm') {
+      titleEl.textContent = `💬 PRIVATE MSG FROM ${item.fromName}`;
+      subEl.textContent = String(item.text || '').slice(0, 88);
+      accBtn.textContent = 'REPLY';
+      decBtn.textContent = 'DISMISS';
     } else if (item.type === 'friend_ok') {
       toast.classList.add('ok-alert');
       titleEl.textContent = `✅ FRIEND ADDED`;
@@ -873,7 +895,7 @@ class BlackoutGame {
     }
     toast.classList.remove('hidden');
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => this._hideInviteToast(), item.type === 'friend_ok' ? 6000 : 25000);
+    this._toastTimer = setTimeout(() => this._hideInviteToast(), item.type === 'friend_ok' ? 6000 : item.type === 'dm' ? 9500 : 25000);
   }
 
   _hideInviteToast() {
@@ -1001,12 +1023,17 @@ class BlackoutGame {
           <div class="friend-sub ${p.online ? 'online' : ''}">${subText}</div>
         </div>
         <div class="friend-actions">
+          <button type="button" class="btn btn-xs btn-outline js-chat-f" title="Private Chat">💬 CHAT</button>
           ${f.pending && dirOnline ? '<button type="button" class="btn btn-xs btn-outline js-resend-f">RESEND</button>' : ''}
           ${canJoin ? '<button type="button" class="btn btn-xs btn-primary js-join-f">JOIN</button>' : ''}
           ${canInvite && !f.pending ? '<button type="button" class="btn btn-xs btn-outline js-inv-f">INVITE</button>' : ''}
           <button type="button" class="btn btn-xs btn-ghost js-del-f" title="Remove Friend">✕</button>
         </div>
       `;
+      row.querySelector('.js-chat-f')?.addEventListener('click', () => {
+        this._closeFriends(true);
+        this._openPrivateDm(f.id, p.name || f.name);
+      });
       row.querySelector('.js-resend-f')?.addEventListener('click', () => {
         if (this.net.sendFriendRequest(f.id, f.name)) {
           this._setFriendMsg(`Re-sent friend request to ${f.name}!`, 'ok');
@@ -1029,6 +1056,499 @@ class BlackoutGame {
       row.querySelector('.js-del-f')?.addEventListener('click', () => this._removeFriend(f.id));
       listEl.appendChild(row);
     }
+  }
+
+  // =========================================================================
+  // MAIN MENU GLOBAL CHAT & PRIVATE DMs (FOR RANDOM USERS & FRIENDS)
+  // =========================================================================
+  _escHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  _loadChatDms() {
+    try {
+      const raw = localStorage.getItem('bo_private_dms_v1');
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch { return {}; }
+  }
+
+  _saveChatDms() {
+    try {
+      const trimmed = {};
+      const keys = Object.keys(this._chatDms).slice(-24);
+      for (const k of keys) {
+        const th = this._chatDms[k];
+        if (!th) continue;
+        trimmed[k] = {
+          id: th.id,
+          name: th.name,
+          unread: th.unread || 0,
+          msgs: (th.msgs || []).slice(-40)
+        };
+      }
+      localStorage.setItem('bo_private_dms_v1', JSON.stringify(trimmed));
+    } catch {}
+  }
+
+  _ensureDmThread(peerId, peerName) {
+    const cleanId = String(peerId || '').trim();
+    const cleanName = String(peerName || cleanId || 'SURVIVOR').trim();
+    const key = cleanId || ('NAME:' + cleanName.toUpperCase());
+    if (!this._chatDms[key]) {
+      this._chatDms[key] = { id: cleanId || cleanName, name: cleanName, unread: 0, msgs: [] };
+    } else {
+      if (cleanName && cleanName !== cleanId) this._chatDms[key].name = cleanName;
+      if (cleanId && !String(this._chatDms[key].id).startsWith('BO-') && cleanId.startsWith('BO-')) {
+        this._chatDms[key].id = cleanId;
+      }
+    }
+    return { key, thread: this._chatDms[key] };
+  }
+
+  _openChatModal(threadKey = null) {
+    if (threadKey) this._chatActiveThread = threadKey;
+    this._chatOpen = true;
+    if (this._chatActiveThread === 'global') {
+      this._chatGlobalUnread = 0;
+    } else if (this._chatDms[this._chatActiveThread]) {
+      this._chatDms[this._chatActiveThread].unread = 0;
+      this._saveChatDms();
+    }
+    if (this.net && this.net.isDirectoryOnline) {
+      this.net.announceLobbyPresence();
+    }
+    this._updateChatBadge();
+    this._renderChatModal();
+    document.getElementById('screen-chat')?.classList.remove('hidden');
+  }
+
+  _closeChatModal() {
+    this._chatOpen = false;
+    document.getElementById('screen-chat')?.classList.add('hidden');
+  }
+
+  _openPrivateDm(peerId, peerName) {
+    const cleanId = String(peerId || '').trim();
+    const cleanName = String(peerName || cleanId || '').trim();
+    if (!cleanId && !cleanName) return;
+    if (cleanId === this.settings.playerId) return;
+    const { key } = this._ensureDmThread(cleanId, cleanName);
+    this._saveChatDms();
+    this._openChatModal(key);
+    setTimeout(() => document.getElementById('input-chat-msg')?.focus(), 40);
+  }
+
+  _startDmByInput(raw) {
+    const val = String(raw || '').trim();
+    if (!val) return;
+    if (val === this.settings.playerId || val.toUpperCase() === this.settings.playerName.toUpperCase()) return;
+    // Match known online user or saved friend first so we get their exact BO- ID + name!
+    const up = val.toUpperCase();
+    const online = this.net ? this.net.getOnlineUsers() : [];
+    const hitOnline = online.find((u) => u.id.toUpperCase() === up || u.name.toUpperCase() === up);
+    const hitFriend = (this.settings.friends || []).find((f) => f.id.toUpperCase() === up || (f.name && f.name.toUpperCase() === up));
+    const targetId = hitOnline?.id || hitFriend?.id || val;
+    const targetName = hitOnline?.name || hitFriend?.name || val;
+    const inp = document.getElementById('input-chat-dm-target');
+    if (inp) inp.value = '';
+    this._openPrivateDm(targetId, targetName);
+  }
+
+  _onIncomingGlobalChat(msg) {
+    this._chatGlobalMsgs.push({
+      fromId: msg.fromId,
+      fromName: msg.fromName || msg.fromId,
+      text: msg.text,
+      ts: msg.ts || Date.now(),
+      mine: false
+    });
+    if (this._chatGlobalMsgs.length > 90) this._chatGlobalMsgs.shift();
+    if (!(this._chatOpen && this._chatActiveThread === 'global')) {
+      this._chatGlobalUnread = Math.min(99, this._chatGlobalUnread + 1);
+    }
+    this._updateChatBadge();
+    if (this._chatOpen) this._renderChatModal();
+  }
+
+  _onIncomingPrivateChat(msg) {
+    const { key, thread } = this._ensureDmThread(msg.fromId, msg.fromName);
+    thread.msgs.push({
+      fromId: msg.fromId,
+      fromName: msg.fromName || msg.fromId,
+      text: msg.text,
+      ts: msg.ts || Date.now(),
+      mine: false
+    });
+    if (thread.msgs.length > 60) thread.msgs.shift();
+    const viewingThis = this._chatOpen && this._chatActiveThread === key;
+    if (!viewingThis) {
+      thread.unread = Math.min(99, (thread.unread || 0) + 1);
+      this._showInviteToast({
+        type: 'dm',
+        fromId: msg.fromId,
+        fromName: msg.fromName || msg.fromId,
+        text: msg.text
+      });
+      this.audio?.playRadioStatic?.();
+    }
+    this._saveChatDms();
+    this._updateChatBadge();
+    if (this._chatOpen) this._renderChatModal();
+  }
+
+  _sendActiveChatMessage() {
+    const input = document.getElementById('input-chat-msg');
+    if (!input) return;
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    if (this._chatActiveThread === 'global') {
+      const sent = this.net.sendGlobalChat(text);
+      if (sent) {
+        this._chatGlobalMsgs.push({
+          fromId: this.settings.playerId,
+          fromName: this.settings.playerName,
+          text: sent.text,
+          ts: sent.ts,
+          mine: true
+        });
+        if (this._chatGlobalMsgs.length > 90) this._chatGlobalMsgs.shift();
+      }
+    } else {
+      const th = this._chatDms[this._chatActiveThread];
+      if (!th) return;
+      const sent = this.net.sendPrivateChat(th.id, th.name, text);
+      if (sent) {
+        th.msgs.push({
+          fromId: this.settings.playerId,
+          fromName: this.settings.playerName,
+          text: sent.text,
+          ts: sent.ts,
+          mine: true
+        });
+        if (th.msgs.length > 60) th.msgs.shift();
+        this._saveChatDms();
+      }
+    }
+    this._renderChatModal();
+  }
+
+  _updateChatBadge() {
+    let totalDmUnread = 0;
+    for (const th of Object.values(this._chatDms)) totalDmUnread += (th.unread || 0);
+    const total = totalDmUnread + (this._chatGlobalUnread > 0 ? 1 : 0);
+    const badge = document.getElementById('chat-badge');
+    if (badge) {
+      badge.textContent = totalDmUnread > 0 ? String(totalDmUnread) : '•';
+      badge.classList.toggle('hidden', total <= 0);
+    }
+    const gBadge = document.getElementById('chat-global-unread');
+    if (gBadge) {
+      gBadge.textContent = String(this._chatGlobalUnread);
+      gBadge.classList.toggle('hidden', this._chatGlobalUnread <= 0);
+    }
+  }
+
+  _renderChatModal() {
+    const idEl = document.getElementById('chat-my-id');
+    if (idEl) idEl.textContent = this.settings.playerId;
+    const pill = document.getElementById('chat-net-pill');
+    const dirOnline = Boolean(this.net && this.net.isDirectoryOnline);
+    if (pill) {
+      pill.textContent = dirOnline ? 'ONLINE • GLOBAL RELAY' : 'CONNECTING / OFFLINE';
+      pill.classList.toggle('online', dirOnline);
+    }
+    this._updateChatBadge();
+
+    // Global button active state
+    document.getElementById('btn-chat-global')?.classList.toggle('active', this._chatActiveThread === 'global');
+
+    // Friends DM quick-list
+    const friends = this.settings.friends || [];
+    const friendIds = new Set(friends.map((f) => f.id));
+    const fcEl = document.getElementById('chat-friends-count');
+    if (fcEl) fcEl.textContent = String(friends.length);
+    const flEl = document.getElementById('chat-friends-list');
+    if (flEl) {
+      flEl.innerHTML = '';
+      if (!friends.length) {
+        flEl.innerHTML = '<div class="chat-ch-sub" style="padding:3px 4px;">No friends yet</div>';
+      } else {
+        for (const f of friends) {
+          const pres = this.net ? this.net.getFriendPresence(f.id) : { online: false };
+          const dmTh = this._chatDms[f.id];
+          const unread = dmTh?.unread || 0;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chat-channel-btn' + (this._chatActiveThread === f.id ? ' active' : '');
+          btn.innerHTML = `
+            <span class="chat-ch-left"><span class="dot ${pres.online ? 'online' : 'offline'}"></span> ${this._escHtml(pres.name || f.name)}</span>
+            ${unread > 0 ? `<span class="chat-unread-pill">${unread}</span>` : ''}
+          `;
+          btn.addEventListener('click', () => this._openPrivateDm(f.id, pres.name || f.name));
+          flEl.appendChild(btn);
+        }
+      }
+    }
+
+    // Online Random Users list (excluding already-listed friends)
+    const onlineAll = this.net ? this.net.getOnlineUsers() : [];
+    const randomOnline = onlineAll.filter((u) => !friendIds.has(u.id));
+    const ocEl = document.getElementById('chat-online-count');
+    if (ocEl) ocEl.textContent = String(randomOnline.length);
+    const olEl = document.getElementById('chat-online-list');
+    if (olEl) {
+      olEl.innerHTML = '';
+      if (!randomOnline.length) {
+        olEl.innerHTML = '<div class="chat-ch-sub" style="padding:3px 4px;">Scanning players... or enter ID above</div>';
+      } else {
+        for (const u of randomOnline) {
+          const dmTh = this._chatDms[u.id];
+          const unread = dmTh?.unread || 0;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chat-channel-btn' + (this._chatActiveThread === u.id ? ' active' : '');
+          btn.innerHTML = `
+            <span class="chat-ch-left"><span class="dot online"></span> ${this._escHtml(u.name)}</span>
+            ${unread > 0 ? `<span class="chat-unread-pill">${unread}</span>` : '<span class="chat-ch-sub">DM</span>'}
+          `;
+          btn.addEventListener('click', () => this._openPrivateDm(u.id, u.name));
+          olEl.appendChild(btn);
+        }
+      }
+    }
+
+    // Recent non-friend/offline DM threads
+    const shownIds = new Set([...friends.map((f) => f.id), ...randomOnline.map((u) => u.id)]);
+    const extraThreads = Object.entries(this._chatDms).filter(([k]) => !shownIds.has(k));
+    const extraSec = document.getElementById('chat-dm-threads-sec');
+    const extraList = document.getElementById('chat-dm-threads-list');
+    if (extraSec && extraList) {
+      extraSec.classList.toggle('hidden', extraThreads.length === 0);
+      extraList.innerHTML = '';
+      for (const [k, th] of extraThreads) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chat-channel-btn' + (this._chatActiveThread === k ? ' active' : '');
+        btn.innerHTML = `
+          <span class="chat-ch-left">📩 ${this._escHtml(th.name)}</span>
+          ${th.unread > 0 ? `<span class="chat-unread-pill">${th.unread}</span>` : ''}
+        `;
+        btn.addEventListener('click', () => this._openPrivateDm(th.id, th.name));
+        extraList.appendChild(btn);
+      }
+    }
+
+    // Render active thread header + messages
+    const titleEl = document.getElementById('chat-thread-title');
+    const subEl = document.getElementById('chat-thread-sub');
+    const actEl = document.getElementById('chat-thread-actions');
+    const msgsEl = document.getElementById('chat-messages');
+    const inpEl = document.getElementById('input-chat-msg');
+    if (!msgsEl) return;
+
+    let msgs = [];
+    if (this._chatActiveThread === 'global') {
+      if (titleEl) titleEl.textContent = '🌍 GLOBAL CHAT (WORLDWIDE)';
+      if (subEl) subEl.textContent = 'Tap any player name in chat to open a Private DM';
+      if (actEl) actEl.innerHTML = '';
+      if (inpEl) inpEl.placeholder = 'Message everyone in Global Chat...';
+      msgs = this._chatGlobalMsgs;
+    } else {
+      const th = this._chatDms[this._chatActiveThread];
+      if (!th) { this._chatActiveThread = 'global'; return this._renderChatModal(); }
+      const isFriend = friendIds.has(th.id);
+      if (titleEl) titleEl.textContent = `🔒 PRIVATE DM — ${th.name}`;
+      if (subEl) subEl.textContent = `${th.id}${isFriend ? ' • Friend' : ' • Random Player'}`;
+      if (inpEl) inpEl.placeholder = `Private message to ${th.name}...`;
+      if (actEl) {
+        actEl.innerHTML = '';
+        if (!isFriend) {
+          const addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.className = 'btn btn-xs btn-outline';
+          addBtn.textContent = '+ ADD FRIEND';
+          addBtn.addEventListener('click', () => {
+            this._addFriendByInput(th.id);
+            this._renderChatModal();
+          });
+          actEl.appendChild(addBtn);
+        }
+        if (this.net && this.net.isOnline && this.net.roomCode) {
+          const invBtn = document.createElement('button');
+          invBtn.type = 'button';
+          invBtn.className = 'btn btn-xs btn-primary';
+          invBtn.textContent = 'INVITE';
+          invBtn.addEventListener('click', () => {
+            this.net.sendRoomInvite(th.id, th.name);
+            this._addFeed(`Sent squad invite to ${th.name}!`, 'ok');
+          });
+          actEl.appendChild(invBtn);
+        }
+      }
+      msgs = th.msgs.length
+        ? th.msgs
+        : [{ sys: true, text: `Private conversation started with ${th.name} (${th.id}). Only you two can see these messages.` }];
+    }
+
+    msgsEl.innerHTML = '';
+    for (const m of msgs) {
+      const div = document.createElement('div');
+      if (m.sys) {
+        div.className = 'chat-msg sys';
+        div.textContent = m.text;
+      } else {
+        div.className = 'chat-msg' + (m.mine ? ' mine' : '');
+        const tStr = new Date(m.ts || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const meta = document.createElement('div');
+        meta.className = 'chat-msg-meta';
+        const senderBtn = document.createElement('button');
+        senderBtn.type = 'button';
+        senderBtn.className = 'chat-sender-btn';
+        senderBtn.textContent = m.mine ? `${m.fromName} (YOU)` : m.fromName;
+        if (!m.mine && this._chatActiveThread === 'global') {
+          senderBtn.title = `Private DM ${m.fromName}`;
+          senderBtn.addEventListener('click', () => this._openPrivateDm(m.fromId, m.fromName));
+        }
+        const timeSpan = document.createElement('span');
+        timeSpan.textContent = tStr;
+        meta.appendChild(senderBtn);
+        meta.appendChild(timeSpan);
+        const body = document.createElement('div');
+        body.className = 'chat-msg-text';
+        body.textContent = m.text;
+        div.appendChild(meta);
+        div.appendChild(body);
+      }
+      msgsEl.appendChild(div);
+    }
+    msgsEl.scrollTop = msgsEl.scrollHeight;
+  }
+
+  // =========================================================================
+  // LIVE TACTICAL SCOREBOARD (IN-GAME HUD / TAB + END-OF-MATCH SUMMARY)
+  // =========================================================================
+  _toggleScoreboard(forceState = null) {
+    const next = forceState !== null ? Boolean(forceState) : !this.scoreboardOpen;
+    this.scoreboardOpen = next;
+    const overlay = document.getElementById('scoreboard-overlay');
+    if (overlay) overlay.classList.toggle('hidden', !next);
+    if (next) this._renderScoreboard();
+  }
+
+  _broadcastLocalScore() {
+    if (!this.net || !this.net.isOnline) return;
+    this.net.send({
+      t: 'score',
+      kills: this.player.kills,
+      headshots: this.player.headshots,
+      wardens: this.player.wardensKilled,
+      deaths: this.player.deaths,
+      score: this.player.score,
+      ping: this.net.pingMs || 0
+    });
+  }
+
+  _buildScoreboardRows() {
+    const rows = [];
+    rows.push({
+      id: this.settings.playerId,
+      name: this.settings.playerName,
+      role: this.net.isOnline ? (this.net.isHost ? 'HOST' : 'PLAYER') : 'YOU',
+      isMe: true,
+      kills: this.player.kills || 0,
+      headshots: this.player.headshots || 0,
+      wardens: this.player.wardensKilled || 0,
+      deaths: this.player.deaths || 0,
+      hp: Math.max(0, Math.ceil(this.player.hp)),
+      alive: this.player.alive,
+      ping: this.net.isOnline ? (this.net.pingMs > 0 ? `${this.net.pingMs}ms` : 'LIVE') : 'LOCAL',
+      score: this.player.score || 0
+    });
+    for (const [pid, av] of this.remotePlayers.entries()) {
+      const st = av.stats || {};
+      rows.push({
+        id: pid,
+        name: av.name || pid,
+        role: this.net.hostId === pid ? 'HOST' : 'CO-OP',
+        isMe: false,
+        kills: st.kills || 0,
+        headshots: st.headshots || 0,
+        wardens: st.wardens || 0,
+        deaths: st.deaths || 0,
+        hp: Math.max(0, Math.ceil(av.hp ?? 100)),
+        alive: av.alive !== false,
+        ping: st.ping > 0 ? `${st.ping}ms` : 'ONLINE',
+        score: st.score || 0
+      });
+    }
+    for (const bot of this.aiBots) {
+      rows.push({
+        id: bot.id,
+        name: bot.name,
+        role: 'AI BOT',
+        isMe: false,
+        kills: bot.kills || 0,
+        headshots: bot.headshots || 0,
+        wardens: bot.wardensKilled || 0,
+        deaths: bot.deaths || 0,
+        hp: Math.max(0, Math.ceil(bot.hp ?? 100)),
+        alive: bot.alive !== false,
+        ping: 'BOT',
+        score: bot.score || 0
+      });
+    }
+    return rows.sort((a, b) => (b.score - a.score) || (b.kills - a.kills));
+  }
+
+  _renderScoreboardTableHtml(compact = false) {
+    const rows = this._buildScoreboardRows();
+    const trs = rows.map((r) => {
+      const cls = (r.isMe ? 'sb-me ' : '') + (!r.alive ? 'sb-dead' : '');
+      const roleCls = r.role === 'HOST' ? 'host' : r.role === 'AI BOT' ? 'bot' : '';
+      const hpText = r.alive ? `${r.hp}%` : 'DOWN';
+      if (compact) {
+        return `<tr class="${cls}">
+          <td>${this._escHtml(r.name)}<span class="sb-role-tag ${roleCls}">${r.role}</span></td>
+          <td>${r.kills}</td>
+          <td>${r.headshots}</td>
+          <td>${r.deaths}</td>
+          <td class="sb-score-cell">${r.score}</td>
+        </tr>`;
+      }
+      return `<tr class="${cls}">
+        <td>${this._escHtml(r.name)}<span class="sb-role-tag ${roleCls}">${r.role}</span></td>
+        <td>${r.kills}</td>
+        <td>${r.headshots}</td>
+        <td>${r.wardens}</td>
+        <td>${r.deaths}</td>
+        <td>${hpText}</td>
+        <td>${this._escHtml(r.ping)}</td>
+        <td class="sb-score-cell">${r.score}</td>
+      </tr>`;
+    }).join('');
+    if (compact) {
+      return `<div class="pause-sb-mini"><table class="sb-table"><thead><tr><th>OPERATOR</th><th>KILLS</th><th>HS</th><th>DEATHS</th><th>SCORE</th></tr></thead><tbody>${trs}</tbody></table></div>`;
+    }
+    return trs;
+  }
+
+  _renderScoreboard() {
+    const tbody = document.getElementById('scoreboard-tbody');
+    if (!tbody) return;
+    tbody.innerHTML = this._renderScoreboardTableHtml(false);
+    const mapCfg = MAPS.find((m) => m.id === this.selectedMapId) || MAPS[0];
+    const diffCfg = this._diff || DIFFICULTIES.find((d) => d.id === this.selectedDifficultyId) || DIFFICULTIES[1] || { tag: 'NORMAL' };
+    const sub = document.getElementById('sb-subtitle');
+    if (sub) sub.textContent = `${mapCfg.name} • ${diffCfg.tag} • ${this.world.isNmoMap ? 'NMRiH OBJECTIVE ESCAPE' : (this.mission.title || 'CO-OP')}`;
+    const left = document.getElementById('sb-footer-left');
+    if (left) left.textContent = `Squad Total Kills: ${this.mission.kills || 0} • Wardens Slain: ${this.mission.wardensKilled || 0}`;
   }
 
   _renderPublicRooms(rooms) {
@@ -1218,9 +1738,44 @@ class BlackoutGame {
       const en = this.enemies.get(msg.enemyId);
       if (en && en.alive) {
         const dir = new THREE.Vector3(msg.dx || 0, 0, msg.dz || 1);
-        if (en.takeDamage(msg.dmg || 25, dir, msg.force || 3.4, Boolean(msg.head))) {
-          this._onEnemyKilled(en, dir, msg.force || 3.4, Boolean(msg.head));
+        const isHead = Boolean(msg.head);
+        if (en.takeDamage(msg.dmg || 25, dir, msg.force || 3.4, isHead)) {
+          const isWarden = en.type === 'warden';
+          const pts = isWarden ? 400 : (isHead ? 150 : 100);
+          const shooter = this.remotePlayers.get(msg.id);
+          if (shooter) {
+            if (!shooter.stats) shooter.stats = { kills: 0, headshots: 0, wardens: 0, deaths: 0, score: 0, ping: 0 };
+            shooter.stats.kills++;
+            if (isHead) shooter.stats.headshots++;
+            if (isWarden) shooter.stats.wardens++;
+            shooter.stats.score += pts;
+            if (this.scoreboardOpen) this._renderScoreboard();
+          }
+          this.net.send({ t: 'kill_credit', targetId: msg.id, head: isHead, warden: isWarden, pts });
+          this._onEnemyKilled(en, dir, msg.force || 3.4, isHead);
         }
+      }
+    } else if (msg.t === 'kill_credit') {
+      if (msg.targetId === this.net.playerId) {
+        this.player.kills++;
+        if (msg.head) this.player.headshots++;
+        if (msg.warden) this.player.wardensKilled++;
+        this.player.score += (msg.pts || 100);
+        this._broadcastLocalScore();
+        if (this.scoreboardOpen) this._renderScoreboard();
+      }
+    } else if (msg.t === 'score') {
+      const av = this.remotePlayers.get(msg.id);
+      if (av) {
+        av.stats = {
+          kills: msg.kills || 0,
+          headshots: msg.headshots || 0,
+          wardens: msg.wardens || 0,
+          deaths: msg.deaths || 0,
+          score: msg.score || 0,
+          ping: msg.ping || 0
+        };
+        if (this.scoreboardOpen) this._renderScoreboard();
       }
     } else if (msg.t === 'zombie_hit_player') {
       if (msg.targetId === this.net.playerId && this.player.alive) {
@@ -1292,6 +1847,37 @@ class BlackoutGame {
       this._openSettings('tab-profile');
     });
 
+    document.getElementById('btn-open-chat')?.addEventListener('click', () => {
+      this._openChatModal();
+    });
+    document.getElementById('btn-close-chat')?.addEventListener('click', () => {
+      this._closeChatModal();
+    });
+    document.getElementById('btn-chat-global')?.addEventListener('click', () => {
+      this._openChatModal('global');
+    });
+    document.getElementById('btn-chat-dm-start')?.addEventListener('click', () => {
+      this._startDmByInput(document.getElementById('input-chat-dm-target')?.value || '');
+    });
+    document.getElementById('input-chat-dm-target')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this._startDmByInput(e.target.value);
+      }
+    });
+    document.getElementById('btn-chat-send')?.addEventListener('click', () => {
+      this._sendActiveChatMessage();
+    });
+    document.getElementById('input-chat-msg')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this._sendActiveChatMessage();
+      }
+    });
+    document.getElementById('btn-close-scoreboard')?.addEventListener('click', () => {
+      this._toggleScoreboard(false);
+    });
+
     document.getElementById('btn-open-friends')?.addEventListener('click', () => {
       this._openFriends('menu');
     });
@@ -1331,6 +1917,10 @@ class BlackoutGame {
       if (!item) return;
       if (item.type === 'room_invite') this._acceptRoomInvite(item);
       else if (item.type === 'friend_req') this._acceptFriendRequest(item.fromId);
+      else if (item.type === 'dm') {
+        this._hideInviteToast();
+        this._openPrivateDm(item.fromId, item.fromName);
+      }
     });
     document.getElementById('btn-toast-decline')?.addEventListener('click', () => {
       const item = this._activeToastItem;
@@ -1552,6 +2142,7 @@ class BlackoutGame {
 
     this._initWebGyroFallback();
 
+    this._bindMultiTouchTap(document.getElementById('btn-hud-scoreboard'), () => this._toggleScoreboard());
     this._bindMultiTouchTap(document.getElementById('btn-hud-pause'), () => this._pauseGame());
     this._bindMultiTouchTap(document.getElementById('btn-hud-comms'), () => {
       document.getElementById('comms-drawer').classList.toggle('hidden');
@@ -2224,7 +2815,11 @@ class BlackoutGame {
       if (e.code === 'KeyQ') this._tryShove();
       if (e.code === 'KeyH') this._tryUseHeal();
       if (e.code === 'KeyV') document.getElementById('btn-knife').click();
-      if (e.code === 'Escape') this._pauseGame();
+      if (e.code === 'Tab') { e.preventDefault(); this._toggleScoreboard(); return; }
+      if (e.code === 'Escape') {
+        if (this.scoreboardOpen) { this._toggleScoreboard(false); return; }
+        this._pauseGame();
+      }
       if (e.code >= 'Digit1' && e.code <= 'Digit9') {
         const wId = WEAPON_ORDER[parseInt(e.code.slice(5), 10) - 1];
         if (wId && this.weapons.equip(wId)) this._refreshWeaponStrip();
@@ -3007,6 +3602,15 @@ class BlackoutGame {
     this.player.exhausted = false;
     this.player.alive = true;
     this.player.kills = 0;
+    this.player.headshots = 0;
+    this.player.wardensKilled = 0;
+    this.player.deaths = 0;
+    this.player.score = 0;
+    this._toggleScoreboard(false);
+    this._closeChatModal();
+    for (const av of this.remotePlayers.values()) {
+      av.stats = { kills: 0, headshots: 0, wardens: 0, deaths: 0, score: 0, ping: 0 };
+    }
     this.player.bloodAlpha = 0;
     this.player.bleeding = false;
     this.player.infected = false;
@@ -3245,6 +3849,7 @@ class BlackoutGame {
 
   _pauseGame() {
     if (this.state !== 'playing') return;
+    this._toggleScoreboard(false);
     this.state = 'paused';
     this.fireHeld = false; this.fireTouchId = null;
     this._resetFloatingJoystick();
@@ -3254,7 +3859,9 @@ class BlackoutGame {
     document.getElementById('pause-subtitle').textContent = this.net.isOnline
       ? `Online Room ${this.net.roomCode} (${this.net.playerCount}/4 Players)`
       : 'Solo / AI Squad — Oakhaven Blackout';
-    document.getElementById('pause-stats').textContent = `Kills: ${this.player.kills} | HP: ${Math.ceil(this.player.hp)}`;
+    document.getElementById('pause-stats').innerHTML =
+      `<div>Kills: <b>${this.player.kills}</b> | Headshots: <b>${this.player.headshots}</b> | Score: <b>${this.player.score}</b> | HP: <b>${Math.ceil(this.player.hp)}</b></div>`
+      + this._renderScoreboardTableHtml(true);
     document.getElementById('btn-resume').classList.remove('hidden');
     this._showScreen('paused');
   }
@@ -3269,13 +3876,16 @@ class BlackoutGame {
   }
 
   _endMatch(victory) {
+    this._toggleScoreboard(false);
     this.state = 'ended';
     document.exitPointerLock?.();
     document.getElementById('pause-title').textContent = victory ? 'MISSION COMPLETE' : 'CONSUMED BY DARKNESS';
     document.getElementById('pause-subtitle').textContent = victory
-      ? 'You survived the blackout in Oakhaven Village!'
+      ? 'You survived the blackout in Oakhaven!'
       : 'Oakhaven claimed another squad...';
-    document.getElementById('pause-stats').textContent = `Your Kills: ${this.player.kills} | Squad Kills: ${this.mission.kills}`;
+    document.getElementById('pause-stats').innerHTML =
+      `<div>Your Kills: <b>${this.player.kills}</b> | Squad Kills: <b>${this.mission.kills}</b> | Score: <b>${this.player.score}</b></div>`
+      + this._renderScoreboardTableHtml(true);
     document.getElementById('btn-resume').classList.add('hidden');
     this._showScreen('ended');
   }
@@ -3354,6 +3964,11 @@ class BlackoutGame {
             if (en.takeDamage(dmg, dir, knockForce, isHead)) {
               anyKill = true;
               this.player.kills++;
+              if (isHead) this.player.headshots++;
+              if (en.type === 'warden') this.player.wardensKilled++;
+              this.player.score += en.type === 'warden' ? 400 : (isHead ? 150 : 100);
+              this._broadcastLocalScore();
+              if (this.scoreboardOpen) this._renderScoreboard();
               this._onEnemyKilled(en, dir, knockForce, isHead);
             }
           } else {
@@ -4248,41 +4863,58 @@ class BlackoutGame {
         }
       }
 
-      // Vertical Jump & Gravity Physics (realistic 1.15m jump arc + knee-flex landing dip!)
+      // Vertical Jump, Gravity & Multi-Level Ground Elevation (Canals, Ramps & Underground Tunnels!)
       const house = this.world.getHouseAt(this.player.pos.x, this.player.pos.z);
+      const groundY = typeof this.world.getGroundY === 'function' ? this.world.getGroundY(this.player.pos.x, this.player.pos.z) : 0;
       this.player.jumpCooldown = Math.max(0, (this.player.jumpCooldown || 0) - dt);
-      if (!this.player.grounded || this.player.vy !== 0 || this.player.pos.y > 0) {
+      if (this.player.grounded) {
+        // Smoothly hug slopes/ramps down into canals and undergrounds without snapping!
+        const dyG = groundY - this.player.pos.y;
+        if (Math.abs(dyG) < 1.35) {
+          this.player.pos.y += dyG * (1 - Math.exp(-18 * dt));
+        } else if (dyG < -1.35) {
+          this.player.grounded = false;
+        } else {
+          this.player.pos.y = groundY;
+        }
+      }
+      if (!this.player.grounded || this.player.vy !== 0) {
         this.player.vy -= 21.0 * dt;
         this.player.pos.y += this.player.vy * dt;
-        if (this.player.pos.y <= 0) {
+        if (this.player.pos.y <= groundY) {
           const impact = Math.min(1, Math.abs(this.player.vy) / 8.0);
-          this.player.pos.y = 0;
+          this.player.pos.y = groundY;
           this.player.vy = 0;
           this.player.grounded = true;
-          this.player.landDip = -0.11 * impact;
-          this.audio.playLand(Boolean(house), impact);
+          this.player.landDip = -0.08 * impact;
+          this.audio.playLand(Boolean(house) || groundY < -0.5, impact);
         }
       }
       this.player.landDip = (this.player.landDip || 0) * Math.exp(-14 * dt);
 
       const actualMove = Math.hypot(this.player.pos.x - prevX, this.player.pos.z - prevZ);
-      const actualSpeed = actualMove / Math.max(dt, 0.001);
+      const rawSpeed = actualMove / Math.max(dt, 0.001);
+      this._smoothActualSpeed = (this._smoothActualSpeed || 0) + (rawSpeed - (this._smoothActualSpeed || 0)) * (1 - Math.exp(-12 * dt));
+      const actualSpeed = this._smoothActualSpeed;
 
       // Sync realistic stride phase & footstep impact audio directly to actual walked distance (grounded only!)
       if (this.player.grounded && actualSpeed > 0.35) {
-        const strideFreq = canSprint ? 2.15 : this.player.crouching ? 2.6 : 2.35;
+        const strideFreq = canSprint ? 1.95 : this.player.crouching ? 2.4 : 2.15;
         this.player.stepPhase += actualMove * strideFreq;
         const cycle = Math.floor(this.player.stepPhase / Math.PI);
         if (cycle !== this.player.lastStepCycle) {
           this.player.lastStepCycle = cycle;
-          this.audio.playFootstep(Boolean(house), canSprint);
+          this.audio.playFootstep(Boolean(house) || groundY < -0.5, canSprint);
         }
       }
 
       // Location readout (cached — zero 60Hz DOM textContent mutations!)
+      const zoneLabel = typeof this.world.getZoneLabelAt === 'function' ? this.world.getZoneLabelAt(this.player.pos.x, this.player.pos.z) : null;
       let nextLoc;
       if (house) {
         nextLoc = `${house.name} — ${house.hasLight ? 'FLICKERING POWER' : 'NO LIGHTS'}`;
+      } else if (zoneLabel) {
+        nextLoc = zoneLabel;
       } else {
         const curMap = MAPS.find((m) => m.id === this.selectedMapId) || MAPS[0];
         nextLoc = this.mission.powerRestored ? `${curMap.name} — EMERGENCY POWER` : curMap.banner;
@@ -4295,21 +4927,22 @@ class BlackoutGame {
 
       if (this.fireHeld && this.weapons.currentWeapon.auto) this._tryFire();
 
-      // Continuous Exponentially-Smoothed Figure-8 Headbob + Natural Camera Roll (ZERO bob snap!)
-      const bobIntensity = this.player.grounded ? Math.min(1, actualSpeed / 4.2) * (this.weapons.ads ? 0.25 : 1.0) : 0;
-      const targetBobY = -Math.abs(Math.sin(this.player.stepPhase)) * (canSprint ? 0.088 : 0.048) * bobIntensity;
-      const targetBobX = Math.cos(this.player.stepPhase) * (canSprint ? 0.038 : 0.020) * bobIntensity;
-      const bobSmooth = 1 - Math.exp(-15 * dt);
+      // Silky C-infinity Figure-8 Headbob + Gentle Athletic Roll (ZERO running camera/gun shake!)
+      const bobIntensity = this.player.grounded ? Math.min(1, actualSpeed / 4.4) * (this.weapons.ads ? 0.18 : 1.0) : 0;
+      const smoothVert = (1 - Math.cos(this.player.stepPhase * 2)) * 0.5;
+      const targetBobY = -smoothVert * (canSprint ? 0.032 : 0.020) * bobIntensity;
+      const targetBobX = Math.cos(this.player.stepPhase) * (canSprint ? 0.013 : 0.008) * bobIntensity;
+      const bobSmooth = 1 - Math.exp(-11 * dt);
       this.player.camBobX += (targetBobX - this.player.camBobX) * bobSmooth;
       this.player.camBobY += (targetBobY - this.player.camBobY) * bobSmooth;
 
-      const targetRoll = -mx * 0.022 + Math.cos(this.player.stepPhase) * (canSprint ? 0.022 : 0.008) * bobIntensity;
-      this.player.roll += (targetRoll - this.player.roll) * (1 - Math.exp(-11 * dt));
+      const targetRoll = -mx * 0.012 + Math.cos(this.player.stepPhase) * (canSprint ? 0.007 : 0.003) * bobIntensity;
+      this.player.roll += (targetRoll - this.player.roll) * (1 - Math.exp(-10 * dt));
 
       // Brief impact camera shake when hit
       this.player.shake = Math.max(0, this.player.shake - dt * 3.5);
-      const shakeX = this.player.shake > 0 ? (Math.random() - 0.5) * this.player.shake * 0.08 : 0;
-      const shakeY = this.player.shake > 0 ? (Math.random() - 0.5) * this.player.shake * 0.08 : 0;
+      const shakeX = this.player.shake > 0 ? (Math.random() - 0.5) * this.player.shake * 0.07 : 0;
+      const shakeY = this.player.shake > 0 ? (Math.random() - 0.5) * this.player.shake * 0.07 : 0;
 
       const baseEyeY = this.player.crouching ? 1.12 : 1.65;
       const smoothEyeY = (this._eyeY ?? baseEyeY) + (baseEyeY - (this._eyeY ?? baseEyeY)) * (1 - Math.exp(-12 * dt));
@@ -4357,11 +4990,11 @@ class BlackoutGame {
       }
       const horrorInterf = Math.max(wardenNear, nearestEnemy < 12 ? (1 - nearestEnemy / 12) * 0.68 : 0);
 
-      // Dynamic oppressive dread vignette tightening when stalked or inside a pitch-black room!
+      // Dynamic oppressive dread vignette tightening when stalked or inside a pitch-black room/underground!
       if (this.settings.postFX !== false) {
         const vig = this._vigEl || (this._vigEl = document.getElementById('fx-vignette'));
         if (vig) {
-          const dread = Math.max(horrorInterf, house && !house.hasLight ? 0.32 : 0);
+          const dread = Math.max(horrorInterf, (house && !house.hasLight) || groundY < -1.0 ? 0.34 : 0);
           const pulse = dread > 0.25 ? Math.sin(this.elapsedTime * (3.5 + dread * 5.0)) * 0.06 * dread : 0;
           const vOp = Math.min(1.0, 0.76 + dread * 0.24 + pulse).toFixed(2);
           if (vOp !== this._lastVigOp) { this._lastVigOp = vOp; vig.style.opacity = vOp; }
@@ -4831,6 +5464,11 @@ class BlackoutGame {
             const baseDmg = isShotgun ? 40 : isSmg ? 19 : 26;
             const dmg = isHeadshot ? Math.round(baseDmg * 1.85) : baseDmg;
             if (this.net.isHost && targetEnemy.takeDamage(dmg, hitDir, isShotgun ? 5.2 : 3.8, isHeadshot)) {
+              bot.kills = (bot.kills || 0) + 1;
+              if (isHeadshot) bot.headshots = (bot.headshots || 0) + 1;
+              if (targetEnemy.type === 'warden') bot.wardensKilled = (bot.wardensKilled || 0) + 1;
+              bot.score = (bot.score || 0) + (targetEnemy.type === 'warden' ? 400 : (isHeadshot ? 150 : 100));
+              if (this.scoreboardOpen) this._renderScoreboard();
               this._onEnemyKilled(targetEnemy, hitDir, isShotgun ? 5.2 : 3.8, isHeadshot);
             }
           } else {
@@ -5394,6 +6032,9 @@ class BlackoutGame {
     if (!this.player.alive) return;
     this.player.alive = false;
     this.player.hp = 0;
+    this.player.deaths = (this.player.deaths || 0) + 1;
+    this._broadcastLocalScore();
+    if (this.scoreboardOpen) this._renderScoreboard();
     this.player.bleeding = false;
     this.player.infected = false;
     this.player.infectionLevel = 0;
@@ -5472,10 +6113,16 @@ class BlackoutGame {
       if (d < inter.radius && d < bestDist + 1.0) {
         bestDist = d;
         let tag = 'ACTIVATE';
-        if (inter.id === 'nmo_gate_1') tag = this.selectedMapId === 'nmo_shelter' ? 'SWIPE CARD' : 'CUT CHAIN';
-        else if (inter.id === 'nmo_gate_3') tag = this.selectedMapId === 'nmo_shelter' ? 'OVERRIDE' : 'PRY GATE';
-        else if (inter.id === 'nmo_gate_4') tag = this.selectedMapId === 'nmo_shelter' ? 'WELD LOCK' : 'PLANT C4';
-        else if (inter.id === 'nmo_gen') tag = 'POWER UP';
+        if (inter.id === 'nmo_gate_1') {
+          tag = (this.selectedMapId === 'nmo_shelter' || this.selectedMapId === 'nmo_subway') ? 'SWIPE CARD'
+            : this.selectedMapId === 'nmo_canals' ? 'CRANK GATE' : 'CUT CHAIN';
+        } else if (inter.id === 'nmo_gate_3') {
+          tag = this.selectedMapId === 'nmo_shelter' ? 'OVERRIDE'
+            : this.selectedMapId === 'nmo_canals' ? 'BREAK LOCK'
+            : this.selectedMapId === 'nmo_subway' ? 'CUT LOCK' : 'PRY GATE';
+        } else if (inter.id === 'nmo_gate_4') {
+          tag = (this.selectedMapId === 'nmo_shelter' || this.selectedMapId === 'nmo_subway') ? 'WELD LOCK' : 'PLANT C4';
+        } else if (inter.id === 'nmo_gen') tag = 'POWER UP';
         else if (inter.id === 'nmo_extract') tag = 'CALL EVAC';
         best = { isPickup: false, id: inter.id, tag, label: inter.label };
       }
