@@ -177,14 +177,15 @@ class BlackoutGame {
       fuses: 0,
       tags: 0,
       relics: 0,
+      blackboxes: 0,
       hasBlackBox: false,
       uploadActive: false,
-      uploadTimer: 50,
+      uploadTimer: 75,
       powerRestored: false,
       wardenSpawned: false,
       wardensKilled: 0,
       extractActive: false,
-      extractTimer: missionId === 'lost_squad' ? 40 : 45,
+      extractTimer: missionId === 'cry_of_darkness' ? 45 : missionId === 'lost_squad' ? 60 : 65,
       kills: 0,
       wave: 1,
       spawnTimer: 2.0
@@ -1249,7 +1250,7 @@ class BlackoutGame {
       }
       Object.assign(this.mission, msg.m);
       if (this.mission.nmo && this.mission.nmo.gates && this.world.isNmoMap) {
-        const gIds = ['nmo_gate_1', 'nmo_gate_2', 'nmo_gate_3'];
+        const gIds = ['nmo_gate_1', 'nmo_gate_2', 'nmo_gate_3', 'nmo_gate_4'];
         for (let gi = 0; gi < gIds.length; gi++) {
           if (this.mission.nmo.gates[gi]) this.world.openNmoGate(gIds[gi]);
         }
@@ -2564,20 +2565,22 @@ class BlackoutGame {
     if (nmoCfg) {
       list.innerHTML = `
         <div class="nmo-brief-card">
-          <div class="nmo-brief-title">★ NMRiH 5-STAGE OBJECTIVE ESCAPE</div>
+          <div class="nmo-brief-title">★ NMRiH 7-STAGE MARATHON (5 SECTORS • 244m)</div>
           <ol>
             <li>Find <strong>${nmoCfg.tool1Name}</strong> &amp; breach <strong>${nmoCfg.gate1Name}</strong></li>
-            <li>Scavenge <strong>2× ${nmoCfg.partName}</strong> &amp; power <strong>${nmoCfg.genName}</strong></li>
-            <li>Advance past <strong>${nmoCfg.gate2Name}</strong> into Sector 3</li>
-            <li>Retrieve <strong>${nmoCfg.tool2Name}</strong> &amp; breach <strong>${nmoCfg.gate3Name}</strong></li>
-            <li>Activate <strong>${nmoCfg.extractName}</strong> &amp; hold ${nmoCfg.extractTime}s to escape!</li>
+            <li>Scavenge <strong>${nmoCfg.partsNeeded}× ${nmoCfg.partName}</strong> across dark Sector 2</li>
+            <li>Power <strong>${nmoCfg.genName}</strong> to open <strong>${nmoCfg.gate2Name}</strong></li>
+            <li>Find <strong>${nmoCfg.tool2Name}</strong> &amp; breach <strong>${nmoCfg.gate3Name}</strong></li>
+            <li>Recover <strong>${nmoCfg.breachPartsNeeded}× ${nmoCfg.breachPartName}</strong> in deep Sector 4</li>
+            <li>Breach <strong>${nmoCfg.gate4Name}</strong> into Sector 5 Plaza</li>
+            <li>Activate <strong>${nmoCfg.extractName}</strong> &amp; hold ${nmoCfg.extractTime}s against Double Wardens!</li>
           </ol>
         </div>`;
       document.getElementById('mission-desc').textContent = selMap.description;
       const sumTitle = document.getElementById('home-summary-title');
       if (sumTitle) sumTitle.textContent = `${selMap.name} • ${curDiff.tag}`;
       const sumSub = document.getElementById('home-summary-sub');
-      if (sumSub) sumSub.textContent = '★ NMRiH 5-STAGE OBJECTIVE ESCAPE';
+      if (sumSub) sumSub.textContent = '★ NMRiH 7-STAGE MARATHON (4 GATES)';
     } else {
       for (const m of MISSIONS) {
         const card = document.createElement('div');
@@ -2981,7 +2984,7 @@ class BlackoutGame {
     const mySlot = Math.max(0, allIds.indexOf(this.net.playerId));
     const isNmo = Boolean(this.world && this.world.isNmoMap);
     const spawnOffsets = isNmo
-      ? [[0, 72.0], [-1.5, 73.5], [1.5, 73.5], [0, 75.0]]
+      ? [[0, 112.0], [-1.5, 113.5], [1.5, 113.5], [0, 115.0]]
       : [[0, 4.2], [-1.3, 5.4], [1.3, 5.4], [0, 6.8]];
     const [sx, sz] = spawnOffsets[mySlot % 4];
 
@@ -3042,7 +3045,8 @@ class BlackoutGame {
         parts: 0,
         powerOn: false,
         hasTool2: false,
-        gates: [false, false, false]
+        breachParts: 0,
+        gates: [false, false, false, false]
       };
     }
     const mMeta = MISSIONS.find((x) => x.id === this.mission.id);
@@ -3054,25 +3058,31 @@ class BlackoutGame {
 
     if (this.net.isHost) {
       if (isNmo) {
-        // Progressive NMRiH Sector Zombies (Sector 1 active immediately; Sectors 2-4 lurking behind locked gates!)
+        // Progressive 5-Sector NMRiH Marathon Zombies (Sector 1 active immediately; Sectors 2-5 behind 4 locked gates!)
         const nmoSpawns = [
-          // Sector 1 (z: +36..+66)
-          ['stalker', -14.5, 62], ['stalker', 14.5, 62], ['twitcher', -3.0, 48],
-          ['crawler', 4.0, 42],   ['stalker', -14.5, 44], ['screamer', 14.5, 44],
-          // Sector 2 (behind Gate 1, z: -4..+28)
-          ['stalker', -15.0, 21], ['twitcher', 15.0, 21], ['crawler', 0, 14],
-          ['screamer', -15.0, 3], ['stalker', 15.0, 3],
-          // Sector 3 (behind Gate 2, z: -42..-12)
-          ['twitcher', -15.0, -18], ['screamer', 15.0, -18], ['crawler', -2.5, -28],
-          ['stalker', -15.0, -35],  ['twitcher', 15.0, -35],
-          // Sector 4 Extraction Plaza (behind Gate 3, z: -74..-50)
-          ['stalker', -16.0, -60], ['screamer', 16.0, -60], ['twitcher', 0, -62]
+          // Sector 1 (z: +78..+108)
+          ['stalker', -14.5, 105], ['stalker', 14.5, 105], ['twitcher', -3.0, 92],
+          ['crawler', 4.0, 84],    ['stalker', -14.5, 86], ['screamer', 14.5, 86],
+          // Sector 2 (behind Gate 1, z: +30..+70)
+          ['stalker', -15.0, 62],  ['twitcher', 15.0, 62], ['crawler', 0, 52],
+          ['screamer', -15.0, 40], ['stalker', 15.0, 40],
+          // Sector 3 (behind Gate 2, z: -18..+22)
+          ['twitcher', -15.0, 14], ['screamer', 15.0, 14], ['crawler', -2.5, 2],
+          ['stalker', -15.0, -9],  ['twitcher', 15.0, -9],
+          // Sector 4 Deep Blackout (behind Gate 3, z: -70..-26)
+          ['stalker', -15.0, -33], ['twitcher', 15.0, -33], ['screamer', -15.0, -49],
+          ['crawler', 15.0, -49],  ['twitcher', -15.0, -64], ['stalker', 15.0, -64],
+          // Sector 5 Extraction Plaza (behind Gate 4, z: -116..-78)
+          ['stalker', -16.0, -86], ['screamer', 16.0, -86], ['twitcher', 0, -98]
         ];
         for (const [ty, ex, ez] of nmoSpawns) this._spawnEnemy(ty, ex, ez);
       } else if (this.mission.id === 'twin_wardens') {
+        // 5 Wardens stalking inner, mid & far-outer 248m districts!
         this._spawnEnemy('warden', -26, -4);
         this._spawnEnemy('warden', 25, -24);
         this._spawnEnemy('warden', 42, -52);
+        this._spawnEnemy('warden', -92, -60);
+        this._spawnEnemy('warden', 92, 60);
         this._spawnEnemy('twitcher', -10, -12);
         this._spawnEnemy('screamer', 11, -12);
         this._spawnEnemy('crawler', 10, 9);
@@ -3081,7 +3091,7 @@ class BlackoutGame {
         this._spawnEnemy('screamer', -64, -18);
         this._spawnEnemy('stalker', 64, 18);
       } else {
-        // 20 smart zombies lurking across inner & expanded outer blackout districts!
+        // 24 smart zombies lurking across inner, mid, outer & far-outer 248m blackout districts!
         this._spawnEnemy('stalker', -10.5, -13);
         this._spawnEnemy('twitcher', -10.8, 9.5);
         this._spawnEnemy('crawler', 7.5, -9.5);
@@ -3102,6 +3112,10 @@ class BlackoutGame {
         this._spawnEnemy('stalker', 66, -22);
         this._spawnEnemy('screamer', 22, -66);
         this._spawnEnemy('crawler', -22, 66);
+        this._spawnEnemy('stalker', -94, -54);
+        this._spawnEnemy('twitcher', 94, -54);
+        this._spawnEnemy('screamer', 94, 54);
+        this._spawnEnemy('crawler', -94, 54);
       }
       if (!fromHost && this.net.isOnline) {
         this.net.send({
@@ -3115,7 +3129,7 @@ class BlackoutGame {
       this._broadcastMissionState();
     }
 
-    const startHeadline = nmoCfg ? `${nmoCfg.mapName} — 5-STAGE ESCAPE` : (mMeta?.title || 'MISSION STARTED');
+    const startHeadline = nmoCfg ? `${nmoCfg.mapName} — 7-STAGE MARATHON` : (mMeta?.title || 'MISSION STARTED');
     this._addFeed(`${startHeadline} [${diff.name}] — Watch the shadows!`, 'warn');
   }
 
@@ -3129,7 +3143,7 @@ class BlackoutGame {
     const botWpns = ['rifle', 'shotgun', 'smg'];
     const spawnOffsets = [[-2.0, 2.6], [2.0, 2.6], [0.0, 4.0]];
     const baseX = this.player ? this.player.pos.x : 0;
-    const baseZ = this.player ? this.player.pos.z : (this.world?.isNmoMap ? 72 : 4.2);
+    const baseZ = this.player ? this.player.pos.z : (this.world?.isNmoMap ? 112 : 4.2);
 
     while (this.aiBots.length < targetBots) {
       const idx = this.aiBots.length;
@@ -3499,24 +3513,28 @@ class BlackoutGame {
     if (en.type === 'warden') {
       m.wardensKilled++;
       if (m.id === 'blackout_protocol') {
-        m.stage = 3;
-        this._addFeed('THE WARDEN SLAIN! Reach the Radio Watchtower (NW) for extraction!', 'ok');
+        if (m.wardensKilled >= 2) {
+          m.stage = 3;
+          this._addFeed('TWIN WARDENS SLAIN! Reach the Radio Watchtower (NW) for extraction!', 'ok');
+        } else {
+          this._addFeed(`Warden slain (${m.wardensKilled}/2) — One more Warden still stalks the fog!`, 'warn');
+        }
       } else if (m.id === 'twin_wardens') {
-        this._addFeed(`Warden eliminated (${m.wardensKilled}/3)!`, 'ok');
-        if (m.wardensKilled >= 3) { m.stage = 99; this._broadcastMissionState(); this._endMatch(true); return; }
+        this._addFeed(`Warden eliminated (${m.wardensKilled}/5)!`, 'ok');
+        if (m.wardensKilled >= 5) { m.stage = 99; this._broadcastMissionState(); this._endMatch(true); return; }
       }
     }
-    if (m.id === 'house_sweep' && m.kills >= 24) {
+    if (m.id === 'house_sweep' && m.kills >= 45) {
       m.stage = 99; this._broadcastMissionState(); this._endMatch(true); return;
     }
-    if (m.id === 'cry_of_darkness' && m.kills >= 18 && m.stage === 0) {
+    if (m.id === 'cry_of_darkness' && m.kills >= 35 && m.stage === 0) {
       m.stage = 1;
-      this._addFeed('18 entities purged! Run to the Radio Watchtower (NW) to escape!', 'ok');
+      this._addFeed('35 entities purged! Fight your way to the Radio Watchtower (NW) & hold extraction!', 'ok');
     }
-    if (m.id === 'endless_night' && m.kills >= m.wave * 9) {
+    if (m.id === 'endless_night' && m.kills >= m.wave * 12) {
       m.wave++;
-      this._addFeed(`WAVE ${m.wave} BEGINS — More horrors emerge from the outer districts!`, 'warn');
-      if (m.wave % 2 === 0) this._spawnEnemy('warden', 0, -26);
+      this._addFeed(`WAVE ${m.wave} BEGINS — More horrors emerge from the 248m outer districts!`, 'warn');
+      if (m.wave % 2 === 0) this._spawnEnemy('warden', 0, -32);
     }
     this._broadcastMissionState();
     this._updateMissionHud();
@@ -3565,6 +3583,14 @@ class BlackoutGame {
       const inter = this.world.interactables.find((x) => x.id === cfg.gate3Id);
       if (inter) return { pos: inter.pos, label: cfg.gate3Name };
     }
+    if ((st.breachParts || 0) < (cfg.breachPartsNeeded || 2)) {
+      const pk = this.world.pickups.find((p) => p.kind === 'nmo_breach' && !p.collected);
+      if (pk) return { pos: pk.pos, label: `${cfg.breachPartName} (${st.breachParts || 0}/${cfg.breachPartsNeeded || 2})` };
+    }
+    if (!st.gates[3]) {
+      const inter = this.world.interactables.find((x) => x.id === cfg.gate4Id);
+      if (inter) return { pos: inter.pos, label: cfg.gate4Name };
+    }
     const ext = this.world.interactables.find((x) => x.id === cfg.extractId);
     return ext ? { pos: ext.pos, label: cfg.extractName } : null;
   }
@@ -3586,7 +3612,15 @@ class BlackoutGame {
         }
       } else if (p.kind === 'nmo_tool_2') {
         m.nmo.hasTool2 = true;
-        this._addFeed(`Acquired ${cfg.tool2Name}! Breach ${cfg.gate3Name} to reach Extraction!`, 'ok');
+        this._addFeed(`Acquired ${cfg.tool2Name}! Push North to ${cfg.gate3Name}!`, 'ok');
+      } else if (p.kind === 'nmo_breach') {
+        const need = cfg.breachPartsNeeded || 2;
+        m.nmo.breachParts = Math.min(need, (m.nmo.breachParts || 0) + 1);
+        if (m.nmo.breachParts >= need) {
+          this._addFeed(`All ${need} ${cfg.breachPartName}s acquired! Breach ${cfg.gate4Name} to reach Extraction!`, 'ok');
+        } else {
+          this._addFeed(`${cfg.breachPartName} recovered (${m.nmo.breachParts}/${need})`, 'ok');
+        }
       }
       this._broadcastMissionState();
       this._updateMissionHud();
@@ -3594,37 +3628,46 @@ class BlackoutGame {
     }
 
     if (p.kind === 'fuse') {
-      m.fuses = Math.min(5, m.fuses + 1);
-      if (m.fuses >= 5 && m.stage === 0) {
+      m.fuses = Math.min(8, m.fuses + 1);
+      if (m.fuses >= 8 && m.stage === 0) {
         m.stage = 1;
-        this._addFeed('All 5 Fuse Cells found! Activate the Substation Generator (South)!', 'ok');
+        this._addFeed('All 8 Fuse Cells found! Activate the Substation Generator (South)!', 'ok');
       } else {
-        this._addFeed(`Fuse Cell recovered (${m.fuses}/5)`, 'ok');
+        this._addFeed(`Fuse Cell recovered (${m.fuses}/8)`, 'ok');
       }
     } else if (p.kind === 'dogtag') {
-      m.tags = Math.min(7, m.tags + 1);
-      if (m.tags >= 7 && m.stage === 0) {
+      m.tags = Math.min(12, m.tags + 1);
+      if (m.tags >= 12 && m.stage === 0) {
         m.stage = 1;
-        this._addFeed('All 7 Dog Tags recovered! Trigger the Radio Watchtower (NW) to escape!', 'ok');
+        this._addFeed('All 12 Dog Tags recovered! Trigger the Radio Watchtower (NW) & hold 60s!', 'ok');
       } else {
-        this._addFeed(`Fallen Operator Dog Tag recovered (${m.tags}/7)`, 'ok');
+        this._addFeed(`Fallen Operator Dog Tag recovered (${m.tags}/12)`, 'ok');
       }
     } else if (p.kind === 'relic') {
-      m.relics = Math.min(7, m.relics + 1);
+      m.relics = Math.min(12, m.relics + 1);
       this.audio.playMonsterSound('screech', 6);
-      // Ambush in the narrow alley outside!
       this._spawnEnemy('stalker', this.player.pos.x + 8, this.player.pos.z + 6);
-      if (m.relics >= 7) {
+      if (m.relics === 6 || m.relics === 10) {
+        this.audio.playMonsterSound('warden', 12);
+        this._spawnEnemy('warden', this.player.pos.x - 10, this.player.pos.z - 8);
+        this._addFeed(`Relic #${m.relics} shattered — A WARDEN emerged from the fog!`, 'warn');
+      }
+      if (m.relics >= 12) {
         m.stage = 99;
         this._broadcastMissionState();
         this._endMatch(true);
         return;
       }
-      this._addFeed(`Cursed Relic shattered (${m.relics}/7) — Something heard that!`, 'warn');
+      this._addFeed(`Cursed Relic shattered (${m.relics}/12) — Something heard that!`, 'warn');
     } else if (p.kind === 'blackbox') {
-      m.hasBlackBox = true;
-      m.stage = 1;
-      this._addFeed('Black-Box acquired! Carry it to the Clinic Terminal (NE)!', 'ok');
+      m.blackboxes = Math.min(3, (m.blackboxes || 0) + 1);
+      if (m.blackboxes >= 3) {
+        m.hasBlackBox = true;
+        m.stage = 1;
+        this._addFeed('All 3 Black-Box Drives recovered! Carry them to the Clinic Terminal (NE)!', 'ok');
+      } else {
+        this._addFeed(`Black-Box Drive recovered (${m.blackboxes}/3) — Check far-outer corners!`, 'ok');
+      }
     }
     this._broadcastMissionState();
     this._updateMissionHud();
@@ -3646,11 +3689,10 @@ class BlackoutGame {
           this.world.openNmoGate('nmo_gate_1');
           this._playNmoGateSfx(cfg.gate1Sfx);
           if (this.net.isOnline) this.net.send({ t: 'nmo_gate', gateId: 'nmo_gate_1', sfx: cfg.gate1Sfx });
-          this._addFeed(`${cfg.gate1Name} OPENED! Sector 2 breached — scavenge 2× ${cfg.partName}!`, 'ok');
-          // Alert & reinforce Sector 2 ambush!
-          this._spawnEnemy('twitcher', -3.0, 22);
-          this._spawnEnemy('stalker', 3.5, 16);
-          this._alertEnemiesBySound(new THREE.Vector3(0, 0, 32), 34, 'gate');
+          this._addFeed(`${cfg.gate1Name} OPENED! Sector 2 breached — scavenge ${cfg.partsNeeded}× ${cfg.partName}!`, 'ok');
+          this._spawnEnemy('twitcher', -3.0, 62);
+          this._spawnEnemy('stalker', 3.5, 56);
+          this._alertEnemiesBySound(new THREE.Vector3(0, 0, 74), 38, 'gate');
           this._broadcastMissionState();
           this._updateMissionHud();
         }
@@ -3672,10 +3714,10 @@ class BlackoutGame {
           this._playNmoGateSfx(cfg.gate2Sfx);
           if (this.net.isOnline) this.net.send({ t: 'nmo_gate', gateId: 'nmo_gate_2', sfx: cfg.gate2Sfx });
           this._addFeed(`POWER RESTORED! ${cfg.gate2Name} opened — find ${cfg.tool2Name} in Sector 3!`, 'ok');
-          this._spawnEnemy('screamer', 0, -16);
-          this._spawnEnemy('twitcher', -4.0, -22);
-          this._spawnEnemy('crawler', 4.0, -20);
-          this._alertEnemiesBySound(new THREE.Vector3(6.8, 0, 11.5), 42, 'gen');
+          this._spawnEnemy('screamer', 0, 14);
+          this._spawnEnemy('twitcher', -4.0, 8);
+          this._spawnEnemy('crawler', 4.0, 10);
+          this._alertEnemiesBySound(new THREE.Vector3(6.8, 0, 50.5), 46, 'gen');
           this._broadcastMissionState();
           this._updateMissionHud();
         }
@@ -3692,10 +3734,33 @@ class BlackoutGame {
           this.world.openNmoGate('nmo_gate_3');
           this._playNmoGateSfx(cfg.gate3Sfx);
           if (this.net.isOnline) this.net.send({ t: 'nmo_gate', gateId: 'nmo_gate_3', sfx: cfg.gate3Sfx });
-          this._addFeed(`${cfg.gate3Name} BREACHED! Push into Sector 4 & trigger ${cfg.extractName}!`, 'ok');
-          this._spawnEnemy('twitcher', -5.0, -56);
-          this._spawnEnemy('screamer', 5.0, -58);
-          this._alertEnemiesBySound(new THREE.Vector3(0, 0, -46), 46, 'breach');
+          this.audio.playMonsterSound('warden', 12);
+          this._addFeed(`${cfg.gate3Name} BREACHED! Sector 4 ambush — scavenge ${cfg.breachPartsNeeded}× ${cfg.breachPartName}!`, 'warn');
+          this._spawnEnemy('warden', 0, -40);
+          this._spawnEnemy('twitcher', -5.0, -34);
+          this._spawnEnemy('screamer', 5.0, -36);
+          this._alertEnemiesBySound(new THREE.Vector3(0, 0, -22), 50, 'breach');
+          this._broadcastMissionState();
+          this._updateMissionHud();
+        }
+        return;
+      }
+      if (targetId === 'nmo_gate_4') {
+        const need = cfg.breachPartsNeeded || 2;
+        if ((m.nmo.breachParts || 0) < need) {
+          this._addFeed(`SEALED! Collect ${need}× ${cfg.breachPartName} in Sector 4 first (${m.nmo.breachParts || 0}/${need})`, 'warn');
+          return;
+        }
+        if (!m.nmo.gates[3]) {
+          m.nmo.gates[3] = true;
+          m.nmo.stage = 5;
+          this.world.openNmoGate('nmo_gate_4');
+          this._playNmoGateSfx(cfg.gate4Sfx);
+          if (this.net.isOnline) this.net.send({ t: 'nmo_gate', gateId: 'nmo_gate_4', sfx: cfg.gate4Sfx });
+          this._addFeed(`${cfg.gate4Name} DESTROYED! Push into Sector 5 & trigger ${cfg.extractName}!`, 'ok');
+          this._spawnEnemy('twitcher', -5.0, -86);
+          this._spawnEnemy('screamer', 5.0, -88);
+          this._alertEnemiesBySound(new THREE.Vector3(0, 0, -74), 52, 'breach');
           this._broadcastMissionState();
           this._updateMissionHud();
         }
@@ -3708,11 +3773,12 @@ class BlackoutGame {
           this.audio.playRadioStatic();
           this.audio.playMonsterSound('warden', 12);
           this._addFeed(`EXTRACTION SIGNALED! ${cfg.extractHoldText} (${Math.ceil(m.extractTimer)}s)`, 'warn');
-          // Final NMRiH Extraction Holdout: Warden + blackout swarm!
-          this._spawnEnemy('warden', 0, -48);
-          this._spawnEnemy('twitcher', -10, -52);
-          this._spawnEnemy('screamer', 10, -52);
-          this._alertEnemiesBySound(new THREE.Vector3(0, 0, -68), 65, 'extract');
+          // Final NMRiH Extraction Marathon Holdout: Double Wardens + blackout swarm!
+          this._spawnEnemy('warden', -5.0, -82);
+          this._spawnEnemy('warden',  5.0, -84);
+          this._spawnEnemy('twitcher', -10, -90);
+          this._spawnEnemy('screamer',  10, -90);
+          this._alertEnemiesBySound(new THREE.Vector3(0, 0, -108), 75, 'extract');
           this._broadcastMissionState();
           this._updateMissionHud();
         }
@@ -3721,8 +3787,8 @@ class BlackoutGame {
     }
 
     if (targetId === 'generator') {
-      if (m.id === 'blackout_protocol' && m.fuses < 5) {
-        this._addFeed(`Need 5 Fuse Cells first (${m.fuses}/5)`, 'warn');
+      if (m.id === 'blackout_protocol' && m.fuses < 8) {
+        this._addFeed(`Need 8 Fuse Cells first (${m.fuses}/8)`, 'warn');
         return;
       }
       if (!m.powerRestored) {
@@ -3731,10 +3797,11 @@ class BlackoutGame {
         this.audio.playGeneratorStart();
         if (m.id === 'blackout_protocol') {
           m.stage = 2;
-          this._addFeed('Emergency lights sparked on! THE WARDEN awakened in Hollow Chapel (NE)!', 'warn');
+          this._addFeed('Emergency lights sparked on! TWIN WARDENS awakened across Hollow Chapel & Outer NE!', 'warn');
           if (!m.wardenSpawned) {
             m.wardenSpawned = true;
             this._spawnEnemy('warden', 27, -26);
+            this._spawnEnemy('warden', -26, -64);
             this._spawnEnemy('stalker', 18, -20);
           }
         }
@@ -3743,30 +3810,29 @@ class BlackoutGame {
       }
     } else if (targetId === 'clinic_term' && m.id === 'black_box') {
       if (!m.hasBlackBox) {
-        this._addFeed('Retrieve the Black-Box from the Outer Northern Sector first!', 'warn');
+        this._addFeed(`Retrieve all 3 Black-Box Drives from the far-outer corners first (${m.blackboxes || 0}/3)!`, 'warn');
         return;
       }
       if (!m.uploadActive) {
         m.uploadActive = true;
         m.stage = 2;
-        m.uploadTimer = 50;
+        m.uploadTimer = 75;
         this.audio.playRadioStatic();
-        this._addFeed('UPLOADING BLACK-BOX! Defend the Clinic hallways for 50 seconds!', 'warn');
+        this.audio.playMonsterSound('warden', 12);
+        this._spawnEnemy('warden', 0, -28);
+        this._addFeed('UPLOADING 3 BLACK-BOX DRIVES! Defend the Clinic for 75 seconds!', 'warn');
         this._broadcastMissionState();
         this._updateMissionHud();
       }
     } else if (targetId === 'radio') {
       if (m.id === 'blackout_protocol' && m.stage < 3) {
-        this._addFeed('Slay The Warden in Hollow Chapel before calling extraction!', 'warn'); return;
+        this._addFeed(`Slay Twin Wardens (${m.wardensKilled}/2) before calling extraction!`, 'warn'); return;
       }
-      if (m.id === 'lost_squad' && m.tags < 7) {
-        this._addFeed(`Recover all 7 Dog Tags first (${m.tags}/7)!`, 'warn'); return;
+      if (m.id === 'lost_squad' && m.tags < 12) {
+        this._addFeed(`Recover all 12 Dog Tags first (${m.tags}/12)!`, 'warn'); return;
       }
-      if (m.id === 'cry_of_darkness' && m.kills < 18) {
-        this._addFeed(`Eliminate 18 entities first (${m.kills}/18)!`, 'warn'); return;
-      }
-      if (m.id === 'cry_of_darkness') {
-        m.stage = 99; this._broadcastMissionState(); this._endMatch(true); return;
+      if (m.id === 'cry_of_darkness' && m.kills < 35) {
+        this._addFeed(`Eliminate 35 entities first (${m.kills}/35)!`, 'warn'); return;
       }
       if (!m.extractActive) {
         m.extractActive = true;
@@ -3849,27 +3915,34 @@ class BlackoutGame {
           const arrow = Math.abs(ang) < 0.45 ? '↑' : Math.abs(ang) > 2.65 ? '↓' : ang > 0 ? (ang < 1.2 ? '↗' : ang < 2.0 ? '→' : '↘') : (ang > -1.2 ? '↖' : ang > -2.0 ? '←' : '↙');
           dirHint = ` • ${arrow} ${dist}m`;
         }
+        const needBreach = cfg.breachPartsNeeded || 2;
         if (!st.hasTool1) {
-          titleEl.textContent = `OBJ 1/5: FIND ${cfg.tool1Name}`;
+          titleEl.textContent = `OBJ 1/7: FIND ${cfg.tool1Name}`;
           subEl.textContent = `${cfg.tool1Hint}${dirHint}`;
         } else if (!st.gates[0]) {
-          titleEl.textContent = `OBJ 1/5: ${cfg.gate1Action}`;
+          titleEl.textContent = `OBJ 1/7: ${cfg.gate1Action}`;
           subEl.textContent = `Head North to ${cfg.gate1Name}${dirHint}`;
         } else if (st.parts < cfg.partsNeeded) {
-          titleEl.textContent = `OBJ 2/5: FIND ${cfg.partName}S (${st.parts}/${cfg.partsNeeded})`;
+          titleEl.textContent = `OBJ 2/7: FIND ${cfg.partName}S (${st.parts}/${cfg.partsNeeded})`;
           subEl.textContent = `Search dark Sector 2 rooms to fuel ${cfg.genName}${dirHint}`;
         } else if (!st.powerOn) {
-          titleEl.textContent = `OBJ 3/5: ACTIVATE ${cfg.genName}`;
+          titleEl.textContent = `OBJ 3/7: ACTIVATE ${cfg.genName}`;
           subEl.textContent = `Restore power to unlock ${cfg.gate2Name}${dirHint}`;
         } else if (!st.hasTool2) {
-          titleEl.textContent = `OBJ 4/5: FIND ${cfg.tool2Name}`;
+          titleEl.textContent = `OBJ 4/7: FIND ${cfg.tool2Name}`;
           subEl.textContent = `${cfg.tool2Hint}${dirHint}`;
         } else if (!st.gates[2]) {
-          titleEl.textContent = `OBJ 4/5: ${cfg.gate3Action}`;
-          subEl.textContent = `Breach ${cfg.gate3Name} to enter Extraction Plaza${dirHint}`;
+          titleEl.textContent = `OBJ 4/7: ${cfg.gate3Action}`;
+          subEl.textContent = `Breach ${cfg.gate3Name} into Sector 4${dirHint}`;
+        } else if ((st.breachParts || 0) < needBreach) {
+          titleEl.textContent = `OBJ 5/7: FIND ${cfg.breachPartName}S (${st.breachParts || 0}/${needBreach})`;
+          subEl.textContent = `Scavenge deep Sector 4 buildings to breach ${cfg.gate4Name}${dirHint}`;
+        } else if (!st.gates[3]) {
+          titleEl.textContent = `OBJ 6/7: ${cfg.gate4Action}`;
+          subEl.textContent = `Breach ${cfg.gate4Name} to enter Extraction Plaza${dirHint}`;
         } else if (!m.extractActive) {
-          titleEl.textContent = `OBJ 5/5: TRIGGER ${cfg.extractName}`;
-          subEl.textContent = `Push to Sector 4 Plaza & call extraction!${dirHint}`;
+          titleEl.textContent = `OBJ 7/7: TRIGGER ${cfg.extractName}`;
+          subEl.textContent = `Push to Sector 5 Plaza & call extraction!${dirHint}`;
         } else {
           titleEl.textContent = `HOLD EXTRACTION — ${Math.ceil(m.extractTimer)}s`;
           subEl.textContent = `${cfg.extractHoldText}${dirHint}`;
@@ -3880,48 +3953,50 @@ class BlackoutGame {
 
     if (m.id === 'blackout_protocol') {
       if (m.stage === 0) {
-        titleEl.textContent = `CH.1: FIND 5 FUSE CELLS (${m.fuses}/5)`;
-        subEl.textContent = 'Search inner & outer dark buildings & scavenge heavier guns';
+        titleEl.textContent = `CH.1: FIND 8 FUSE CELLS (${m.fuses}/8)`;
+        subEl.textContent = 'Search inner, mid & far-outer 248m districts & scavenge heavier guns';
       } else if (m.stage === 1) {
         titleEl.textContent = 'CH.1: RESTART SUBSTATION GENERATOR (SOUTH)';
         subEl.textContent = 'Head down the narrow south lane to restore emergency lights';
       } else if (m.stage === 2) {
-        titleEl.textContent = 'CH.1: SLAY THE WARDEN IN HOLLOW CHAPEL (NE)';
-        subEl.textContent = 'Enter the candle-lit chapel and eliminate the Warden';
+        titleEl.textContent = `CH.1: SLAY TWIN WARDENS (${m.wardensKilled}/2)`;
+        subEl.textContent = 'Eliminate both Wardens awakened in Chapel & Outer North!';
       } else if (m.stage === 3) {
         titleEl.textContent = m.extractActive ? `HOLD EXTRACTION — ${Math.ceil(m.extractTimer)}s` : 'CH.1: ACTIVATE RADIO TOWER (NW)';
-        subEl.textContent = m.extractActive ? 'Survive the extended blackout horde at the tower!' : 'Trigger the distress beacon under the blinking red tower';
+        subEl.textContent = m.extractActive ? 'Survive the 65s marathon blackout horde at the tower!' : 'Trigger the distress beacon under the blinking red tower';
       }
     } else if (m.id === 'lost_squad') {
       if (m.stage === 0) {
-        titleEl.textContent = `CH.2: RECOVER DOG TAGS (${m.tags}/7)`;
-        subEl.textContent = 'Explore inner & outer buildings for fallen Alpha Squad operators';
+        titleEl.textContent = `CH.2: RECOVER DOG TAGS (${m.tags}/12)`;
+        subEl.textContent = 'Explore all 33 buildings across 248m for Alpha & Bravo Squad';
       } else {
         titleEl.textContent = m.extractActive ? `ESCAPE COUNTDOWN — ${Math.ceil(m.extractTimer)}s` : 'CH.2: TRIGGER RADIO TOWER (NW)';
-        subEl.textContent = 'Survive until extraction arrives!';
+        subEl.textContent = 'Hold the Radio Tower until extraction arrives!';
       }
     } else if (m.id === 'cursed_totems') {
-      titleEl.textContent = `CH.3: DESTROY CURSED RELICS (${m.relics}/7)`;
-      subEl.textContent = 'Find glowing crimson relics across inner & outer districts — expect ambushes!';
+      titleEl.textContent = `CH.3: DESTROY CURSED RELICS (${m.relics}/12)`;
+      subEl.textContent = 'Find glowing crimson relics across 248m — expect Warden ambushes!';
     } else if (m.id === 'black_box') {
       if (m.stage === 0) {
-        titleEl.textContent = 'CH.4: RETRIEVE BLACK-BOX (OUTER NORTH)';
-        subEl.textContent = 'Push deep into the outer northern building to recover the flight recorder';
+        titleEl.textContent = `CH.4: RECOVER BLACK-BOX DRIVES (${m.blackboxes || 0}/3)`;
+        subEl.textContent = 'Push into the far-outer NW, NE & SE corners to recover all 3 drives';
       } else if (m.stage === 1) {
         titleEl.textContent = 'CH.4: UPLOAD AT CLINIC TERMINAL (NE)';
-        subEl.textContent = 'Bring the Black-Box to the glowing green terminal inside the Clinic';
+        subEl.textContent = 'Bring all 3 drives to the glowing green terminal inside the Clinic';
       } else {
         titleEl.textContent = `UPLOADING DATA — ${Math.ceil(m.uploadTimer)}s`;
-        subEl.textContent = 'Hold the narrow clinic hallways until upload finishes!';
+        subEl.textContent = 'Hold the narrow clinic hallways for 75s until upload finishes!';
       }
     } else if (m.id === 'house_sweep') {
-      titleEl.textContent = `CH.5: DISTRICT PURGE (${m.kills}/24)`;
-      subEl.textContent = 'Clear Stalkers and Crawlers across inner & outer buildings';
+      titleEl.textContent = `CH.5: DISTRICT PURGE (${m.kills}/45)`;
+      subEl.textContent = 'Clear Stalkers, Crawlers & Screamers across 33 dark buildings';
     } else if (m.id === 'twin_wardens') {
-      titleEl.textContent = `CH.6: HUNT 3 WARDENS (${m.wardensKilled}/3)`;
-      subEl.textContent = 'Scavenge SCAR-H, M82A1 .50 Cal, shotguns & SMGs to survive all 3 bosses';
+      titleEl.textContent = `CH.6: HUNT 5 WARDENS (${m.wardensKilled}/5)`;
+      subEl.textContent = 'Scavenge SCAR-H, M82A1 .50 Cal & M249 SAW across 248m to slay all 5 bosses';
     } else if (m.id === 'cry_of_darkness') {
-      titleEl.textContent = m.stage === 0 ? `CH.7: SURVIVE & PURGE (${m.kills}/18)` : 'CH.7: REACH RADIO TOWER (NW)';
+      titleEl.textContent = m.stage === 0
+        ? `CH.7: SURVIVE & PURGE (${m.kills}/35)`
+        : (m.extractActive ? `HOLD EXTRACTION — ${Math.ceil(m.extractTimer)}s` : 'CH.7: TRIGGER RADIO TOWER (NW)');
       subEl.textContent = 'Extreme Cry of Fear darkness — listen closely for footsteps!';
     } else {
       titleEl.textContent = `CH.8: ENDLESS NIGHT — WAVE ${m.wave}`;
@@ -4368,9 +4443,9 @@ class BlackoutGame {
         this.player.stamina = 100;
         this.player.exhausted = false;
         if (this.world.isNmoMap) {
-          const g = (this.mission.nmo && this.mission.nmo.gates) || [false, false, false];
-          const cpZ = g[2] ? -50 : g[1] ? -12 : g[0] ? 28 : 72;
-          const cpNum = g[2] ? 4 : g[1] ? 3 : g[0] ? 2 : 1;
+          const g = (this.mission.nmo && this.mission.nmo.gates) || [false, false, false, false];
+          const cpZ = g[3] ? -78 : g[2] ? -26 : g[1] ? 22 : g[0] ? 70 : 112;
+          const cpNum = g[3] ? 5 : g[2] ? 4 : g[1] ? 3 : g[0] ? 2 : 1;
           this.player.pos.set(0, 0, cpZ);
           this.player.yaw = 0;
           this._addFeed(`Respawned at Sector ${cpNum} Checkpoint!`, 'ok');
@@ -4788,7 +4863,7 @@ class BlackoutGame {
         if (en.alive) { aliveCount++; aliveEnemies.push(en); }
       }
 
-      if (m.extractActive && (m.id === 'blackout_protocol' || m.id === 'lost_squad' || m.isNmo)) {
+      if (m.extractActive && (m.id === 'blackout_protocol' || m.id === 'lost_squad' || m.id === 'cry_of_darkness' || m.isNmo)) {
         m.extractTimer -= dt;
         this._updateMissionHud();
         if (m.extractTimer <= 0) {
@@ -4810,16 +4885,16 @@ class BlackoutGame {
       m.spawnTimer -= dt;
       if (m.spawnTimer <= 0 && aliveCount < maxAlive) {
         m.spawnTimer = (highPressure ? 2.1 : 3.5) * (diff.spawnDelayMult || 1.0);
-        const bound = Math.max(41, (this.world.worldRadius || 68) - 4);
+        const bound = Math.max(41, (this.world.worldRadius || 124) - 4);
         const ang = Math.random() * Math.PI * 2;
         const dist = 16 + Math.random() * 16;
         let sx = Math.max(-bound, Math.min(bound, this.player.pos.x + Math.cos(ang) * dist));
         let sz = Math.max(-bound, Math.min(bound, this.player.pos.z + Math.sin(ang) * dist));
         if (this.world.isNmoMap) {
-          const g = (m.nmo && m.nmo.gates) || [false, false, false];
-          const minZ = g[2] ? -76 : g[1] ? -42 : g[0] ? -4 : 36;
+          const g = (m.nmo && m.nmo.gates) || [false, false, false, false];
+          const minZ = g[3] ? -116 : g[2] ? -70 : g[1] ? -18 : g[0] ? 30 : 78;
           sx = Math.max(-38, Math.min(38, sx));
-          sz = Math.max(minZ, Math.min(78, sz));
+          sz = Math.max(minZ, Math.min(118, sz));
         }
         const r = Math.random();
         const rb = diff.runnerBias ?? 0.28;
@@ -5398,7 +5473,8 @@ class BlackoutGame {
         bestDist = d;
         let tag = 'ACTIVATE';
         if (inter.id === 'nmo_gate_1') tag = this.selectedMapId === 'nmo_shelter' ? 'SWIPE CARD' : 'CUT CHAIN';
-        else if (inter.id === 'nmo_gate_3') tag = this.selectedMapId === 'nmo_shelter' ? 'WELD LOCK' : 'PLANT C4';
+        else if (inter.id === 'nmo_gate_3') tag = this.selectedMapId === 'nmo_shelter' ? 'OVERRIDE' : 'PRY GATE';
+        else if (inter.id === 'nmo_gate_4') tag = this.selectedMapId === 'nmo_shelter' ? 'WELD LOCK' : 'PLANT C4';
         else if (inter.id === 'nmo_gen') tag = 'POWER UP';
         else if (inter.id === 'nmo_extract') tag = 'CALL EVAC';
         best = { isPickup: false, id: inter.id, tag, label: inter.label };

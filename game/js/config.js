@@ -1,6 +1,6 @@
 // BLACKOUT: OAKHAVEN — Core Configuration, Weapons, Graphics Presets & 8 Cry of Fear Missions
 
-export const GAME_VERSION = '3.2.1';
+export const GAME_VERSION = '3.3.0';
 export const MAX_PLAYERS = 4;
 
 export function generateFriendId() {
@@ -382,88 +382,94 @@ export const MAPS = [
   {
     id: 'oakhaven',
     name: 'OAKHAVEN TOWN',
-    banner: 'OAKHAVEN QUARANTINE — EXPANDED',
-    subtitle: '25 Dark Buildings • 188m Town',
-    description: 'Expanded pitch-black quarantined town (188m×188m) with tight fenced alleys, Fire Station, Lumber Mill, Route-9 Diner, Precinct, and Hollow Chapel.'
+    banner: 'OAKHAVEN QUARANTINE — MASSIVE 248m',
+    subtitle: '33 Dark Buildings • 248m Town',
+    description: 'Massive pitch-black quarantined town (248m×248m, 33 enterable buildings) spanning inner alleys, mid-ring streets, and far-outer districts including Old Mill, Sawmill, Precinct, and Hollow Chapel.'
   },
   {
     id: 'hospital',
     name: 'ST. JUDE HOSPITAL',
-    banner: 'ST. JUDE COMPLEX — EXPANDED',
-    subtitle: '25 Medical Wings • 188m Complex',
-    description: 'Massive power-dead hospital campus (188m×188m) featuring ER, ICU, Morgue, Trauma Wing C, Psychiatric Wing, Crematorium, Cafeteria, and Helipad Control.'
+    banner: 'ST. JUDE COMPLEX — MASSIVE 248m',
+    subtitle: '33 Medical Wings • 248m Complex',
+    description: 'Huge power-dead hospital campus (248m×248m, 33 wings) featuring ER, ICU, Morgue, BioLab Quarantine Annex, Autopsy Wing D, Isolation Ward E, Blood Bank Vault, and Helipad Control.'
   },
   {
     id: 'industrial',
     name: 'IRONWORKS DOCKS',
-    banner: 'IRONWORKS HARBOR — EXPANDED',
-    subtitle: '25 Facilities • Container Maze',
-    description: 'Sprawling blackout waterfront harbor (188m×188m) packed with stacked shipping containers, fuel silos, Crane Shed, Rail Freight Shed, and Cold Storage.'
+    banner: 'IRONWORKS HARBOR — MASSIVE 248m',
+    subtitle: '33 Facilities • 248m Harbor',
+    description: 'Sprawling blackout waterfront harbor (248m×248m, 33 buildings) packed with shipping containers, Drydock Workshop, Shipyard Foundry, Bulk Oil Terminal, Rail Freight Shed, and Cold Storage.'
   },
   {
     id: 'suburbs',
     name: 'BLACKWOOD SUBURBS',
-    banner: 'BLACKWOOD SUBURBS — BLACKOUT',
-    subtitle: '25 Homes & Strip Mall • 188m',
-    description: 'Fog-choked suburban quarantine neighborhood (188m×188m) with dark residential blocks, Gas Station canopy, Strip Mall, fenced backyards, and police barricades.'
+    banner: 'BLACKWOOD SUBURBS — MASSIVE 248m',
+    subtitle: '33 Homes & Plazas • 248m',
+    description: 'Fog-choked suburban quarantine neighborhood (248m×248m, 33 enterable buildings) with Cedar Ridge Manor, Elementary Annex, Strip Plaza, Gas Station, fenced yards, and police barricades.'
   },
   {
     id: 'bunker',
     name: 'SITE-09 RAILYARD',
-    banner: 'SITE-09 RAILYARD & BUNKER',
-    subtitle: '25 Bunkers & Freight Yard • 188m',
-    description: 'Huge military-industrial quarantine rail yard (188m×188m) with steel freight boxcars, blast concrete bunkers, radar command towers, and narrow maintenance alleys.'
+    banner: 'SITE-09 RAILYARD — MASSIVE 248m',
+    subtitle: '33 Bunkers & Rail Yard • 248m',
+    description: 'Huge military-industrial quarantine rail yard (248m×248m, 33 bunkers & depots) with Missile Silo Bay, Command Bunker Alpha, freight boxcars, Deep Storage Vault B, and maintenance alleys.'
   },
   {
     id: 'nmo_broadway',
     name: 'NMO: BROADWAY ESCAPE',
     mode: 'nmo',
-    banner: 'BROADWAY DISTRICT — NMRiH OBJECTIVE',
-    subtitle: '★ NMRiH 5-Stage Escape • Locked Gates',
-    description: 'No More Room in Hell style multi-stage escape: Find Bolt Cutters to open the chained street gate, fuel the Generator with 2 Gas Cans to raise the shutter, breach the barricade with C4, and hold Evac Plaza!'
+    banner: 'BROADWAY DISTRICT — 5-SECTOR MARATHON',
+    subtitle: '★ NMRiH 7-Stage • 4 Gates • 244m',
+    description: 'Long No More Room in Hell marathon (244m, 22 buildings, 4 locked gates): Cut the chained gate, scavenge 3 Gas Cans for the Generator, pry open the Checkpoint Gate, gather 2 C4 Cores to blast the barricade, and hold Evac Plaza for 60s!'
   },
   {
     id: 'nmo_shelter',
     name: 'NMO: SHELTER 13',
     mode: 'nmo',
-    banner: 'SHELTER 13 — NMRiH OBJECTIVE',
-    subtitle: '★ NMRiH 5-Stage Bunker • Airlocks',
-    description: 'Claustrophobic No More Room in Hell bunker escape: Find the Security Keycard for Airlock A, restore Reactor Power with 2 Fuse Packs for Blast Door B, weld open the escape grate, and hold the Extraction Lift!'
+    banner: 'SHELTER 13 — 5-SECTOR MARATHON',
+    subtitle: '★ NMRiH 7-Stage • 4 Airlocks • 244m',
+    description: 'Deep underground No More Room in Hell bunker marathon (244m, 22 rooms, 4 blast barriers): Swipe Airlock A, restore Reactor Power with 3 Fuse Packs, override Bulkhead C, find 2 Welding Tanks for the Escape Grate, and hold the Surface Lift for 65s!'
   }
 ];
 
 export const NMO_OBJECTIVES = {
   nmo_broadway: {
     mapName: 'NMO: BROADWAY ESCAPE',
-    extractTime: 35,
+    extractTime: 60,
     tool1Id: 'nmo_tool_1',
     tool1Name: 'HEAVY BOLT CUTTERS',
-    tool1Hint: 'Search Back-Alley Pawnshop (SW Sector 1)',
+    tool1Hint: 'Search Back-Alley Pawnshop (Sector 1 SW)',
     gate1Id: 'nmo_gate_1',
     gate1Name: 'CHAINED BROADWAY GATE',
     gate1Action: 'CUT PADLOCKED CHAIN',
     gate1Sfx: 'boltcut',
     partName: 'GASOLINE CAN',
-    partsNeeded: 2,
+    partsNeeded: 3,
     genId: 'nmo_gen',
     genName: 'STREET GENERATOR',
     gate2Id: 'nmo_gate_2',
     gate2Name: 'STEEL ROLL-UP SHUTTER',
     gate2Sfx: 'door',
     tool2Id: 'nmo_tool_2',
-    tool2Name: 'C4 BREACH CHARGE',
-    tool2Hint: 'Search SWAT Staging Garage (Sector 3)',
+    tool2Name: 'HYDRAULIC BREACH JAWS',
+    tool2Hint: 'Search Fire Rescue Garage (Sector 3)',
     gate3Id: 'nmo_gate_3',
-    gate3Name: 'COLLAPSED ALLEY BARRICADE',
-    gate3Action: 'PLANT C4 BREACH CHARGE',
-    gate3Sfx: 'c4',
+    gate3Name: 'QUARANTINE CHECKPOINT GATE',
+    gate3Action: 'PRY OPEN CHECKPOINT GATE',
+    gate3Sfx: 'boltcut',
+    breachPartName: 'C4 DETONATOR CORE',
+    breachPartsNeeded: 2,
+    gate4Id: 'nmo_gate_4',
+    gate4Name: 'COLLAPSED ALLEY BARRICADE',
+    gate4Action: 'PLANT C4 BREACH CHARGE',
+    gate4Sfx: 'c4',
     extractId: 'nmo_extract',
     extractName: 'EVACUATION FLARE BEACON',
-    extractHoldText: 'HOLD EVACUATION PLAZA FOR EXTRACTION!'
+    extractHoldText: 'HOLD EVACUATION PLAZA AGAINST DOUBLE WARDENS!'
   },
   nmo_shelter: {
     mapName: 'NMO: SHELTER 13',
-    extractTime: 40,
+    extractTime: 65,
     tool1Id: 'nmo_tool_1',
     tool1Name: 'SECURITY OVERRIDE KEYCARD',
     tool1Hint: 'Search Pitch-Black Intake Dormitory (Sector 1)',
@@ -472,22 +478,28 @@ export const NMO_OBJECTIVES = {
     gate1Action: 'SWIPE SECURITY KEYCARD',
     gate1Sfx: 'door',
     partName: 'REACTOR FUSE PACK',
-    partsNeeded: 2,
+    partsNeeded: 3,
     genId: 'nmo_gen',
     genName: 'REACTOR POWER CONSOLE',
     gate2Id: 'nmo_gate_2',
     gate2Name: 'REACTOR BLAST DOOR B',
     gate2Sfx: 'door',
     tool2Id: 'nmo_tool_2',
-    tool2Name: 'ACETYLENE WELDING TORCH',
-    tool2Hint: 'Search Maintenance Tunnel Bay (Sector 3)',
+    tool2Name: 'SUB-LEVEL OVERRIDE MODULE',
+    tool2Hint: 'Search Security Command Desk (Sector 3)',
     gate3Id: 'nmo_gate_3',
-    gate3Name: 'WELDED ESCAPE GRATE',
-    gate3Action: 'CUT WELDED ESCAPE GRATE',
-    gate3Sfx: 'weld',
+    gate3Name: 'BLAST BULKHEAD C',
+    gate3Action: 'OVERRIDE BLAST BULKHEAD C',
+    gate3Sfx: 'door',
+    breachPartName: 'ACETYLENE WELDING TANK',
+    breachPartsNeeded: 2,
+    gate4Id: 'nmo_gate_4',
+    gate4Name: 'WELDED ESCAPE GRATE',
+    gate4Action: 'WELD OPEN ESCAPE GRATE',
+    gate4Sfx: 'weld',
     extractId: 'nmo_extract',
     extractName: 'SURFACE EXTRACTION LIFT',
-    extractHoldText: 'HOLD FINAL AIRLOCK UNTIL LIFT ARRIVES!'
+    extractHoldText: 'HOLD FINAL AIRLOCK UNTIL SURFACE LIFT ARRIVES!'
   }
 };
 
@@ -694,62 +706,62 @@ export const DEFAULT_SETTINGS = {
   crosshairDynamic: true
 };
 
-// 8 Extended Cry of Fear-Style Blackout Missions scaled to the expanded 188m maps!
+// 8 Extended Cry of Fear-Style Blackout Missions scaled to the massive 248m (33-building) maps!
 export const MISSIONS = [
   {
     id: 'blackout_protocol',
     title: 'CH.1 — BLACKOUT PROTOCOL',
-    subtitle: 'Extended 4-Stage Campaign (5 Fuses + 45s Extract)',
-    description: 'Explore inner & outer blackout districts for weapons and 5 Fuse Cells, restart the Substation Generator, slay The Warden, and hold extraction for 45s at the Radio Tower.',
+    subtitle: 'Long 4-Stage Campaign (8 Fuses + 2 Wardens + 65s)',
+    description: 'Explore inner, mid & far-outer districts for weapons and 8 Fuse Cells, restart the Substation Generator, slay Twin Wardens, and hold extraction for 65s at the Radio Tower.',
     difficulty: 'CAMPAIGN'
   },
   {
     id: 'lost_squad',
     title: 'CH.2 — MISSING IN THE DARK',
-    subtitle: 'Recover 7 Fallen Dog Tags + 40s Escape',
-    description: 'Alpha Squad vanished deep across the expanded 25-building quarantine zone. Locate all 7 Dog Tags in pitch-dark rooms, then hold the Radio Tower for 40 seconds.',
+    subtitle: 'Recover 12 Fallen Dog Tags + 60s Escape',
+    description: 'Alpha & Bravo Squads vanished across the massive 33-building quarantine zone. Locate all 12 Dog Tags in pitch-dark rooms, then hold the Radio Tower for 60 seconds.',
     difficulty: 'HORROR'
   },
   {
     id: 'cursed_totems',
     title: 'CH.3 — BLOOD RITUAL',
-    subtitle: 'Destroy 7 Cursed Relics',
-    description: 'Seven crimson relics hidden across inner and outer blackout buildings are summoning hordes from the fog. Shatter all 7 relics while surviving relentless ambushes.',
+    subtitle: 'Destroy 12 Cursed Relics + Boss Ambushes',
+    description: 'Twelve crimson relics hidden across inner, mid, and far-outer blackout buildings are summoning hordes and Wardens from the fog. Shatter all 12 relics to break the curse.',
     difficulty: 'CREEPY'
   },
   {
     id: 'black_box',
     title: 'CH.4 — SIGNAL UPLOAD',
-    subtitle: 'Deep Recovery & Hold Terminal (50s)',
-    description: 'Recover the Black-Box Recorder from the far outer blackout sector, carry it back to the flickering Emergency Terminal, and hold the narrow room for 50 seconds while it uploads.',
+    subtitle: 'Recover 3 Far-Outer Drives & Hold (75s)',
+    description: 'Recover all 3 Encrypted Black-Box Drives from the far-outer corners (NW, NE, SE), carry them back to the flickering Emergency Terminal, and hold for 75 seconds while uploading.',
     difficulty: 'TENSE'
   },
   {
     id: 'house_sweep',
     title: 'CH.5 — SECTOR PURGE',
-    subtitle: 'Eliminate 24 Entities',
-    description: 'Sweep through expanded quarantine streets and 25 dark buildings. Scavenge SCAR-H, Vector, M249, and .50 Cal rifles to purge 24 Stalkers, Crawlers, and Screamers.',
+    subtitle: 'Eliminate 45 Entities Across 248m',
+    description: 'Sweep through expanded quarantine avenues and 33 dark buildings. Scavenge SCAR-H, Vector, M249, and .50 Cal rifles to purge 45 Stalkers, Crawlers, and Screamers.',
     difficulty: 'TACTICAL'
   },
   {
     id: 'twin_wardens',
     title: 'CH.6 — WARDEN PACK HUNT',
-    subtitle: 'Triple Horror Boss Hunt (3 Wardens)',
-    description: 'Three towering Wardens are stalking the expanded blackout districts. Scavenge heavy firearms like the M82A1 .50 Cal, SCAR-H, and M249 SAW to bring all three monsters down.',
+    subtitle: 'Marathon Boss Hunt (5 Wardens)',
+    description: 'Five towering Wardens are stalking the 248m blackout districts. Scavenge heavy firearms like the M82A1 .50 Cal, SCAR-H, and M249 SAW to bring all five monsters down.',
     difficulty: 'BOSS'
   },
   {
     id: 'cry_of_darkness',
     title: 'CH.7 — CRY OF DARKNESS',
-    subtitle: 'Close-Quarters Survival (18 Kills + Extract)',
-    description: 'Extreme psychological blackout horror: tighter darkness and aggressive hordes around every corner. Eliminate 18 entities and fight your way back to the Radio Tower.',
+    subtitle: 'Long Nightmare Purge (35 Kills + 45s Extract)',
+    description: 'Extreme psychological blackout horror: tighter darkness and relentless hordes around every corner. Eliminate 35 entities and hold extraction for 45 seconds at the Radio Tower.',
     difficulty: 'NIGHTMARE'
   },
   {
     id: 'endless_night',
     title: 'CH.8 — ENDLESS BLACKOUT',
-    subtitle: 'Extended Co-op Wave Survival (1–4 Players)',
-    description: 'Hold the massive 188m blackout sector with up to 4 online players against escalating waves of Stalkers, Crawlers, Screamers, and Wardens until dawn never comes.',
+    subtitle: 'Marathon Co-op Wave Survival (1–4 Players)',
+    description: 'Hold the massive 248m blackout sector (33 buildings) with up to 4 online players against escalating waves of Stalkers, Crawlers, Screamers, and Wardens until dawn never comes.',
     difficulty: 'SURVIVAL'
   }
 ];

@@ -32,8 +32,8 @@ export class BlackoutVillage {
     this._customTextures = [];
     this.nmoGates = {};
     this.isNmoMap = this.mapId === 'nmo_broadway' || this.mapId === 'nmo_shelter';
-    this.nmoSpawn = this.isNmoMap ? { x: 0, z: 72 } : null;
-    this.worldRadius = this.isNmoMap ? 86 : 94; // 188m x 188m sandbox maps, 88m x 164m linear NMRiH objective maps!
+    this.nmoSpawn = this.isNmoMap ? { x: 0, z: 112 } : null;
+    this.worldRadius = this.isNmoMap ? 126 : 124; // 248m x 248m sandbox maps (33 buildings!), 88m x 244m 5-sector NMRiH marathons!
 
     this._initMaterials();
     this._buildSkyAndLighting();
@@ -54,6 +54,9 @@ export class BlackoutVillage {
       this._buildNarrowHouses();
       this._buildSubstationAndTower();
       this._buildClaustrophobicProps();
+    }
+    if (!this.isNmoMap) {
+      this._buildSandboxFarOuterDistrict();
     }
     this._mergeStaticMeshes();
     if (this.isNmoMap) {
@@ -273,7 +276,7 @@ export class BlackoutVillage {
   }
 
   _buildTerrainAndAlleys() {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.ground);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(310, 310), this.mats.ground);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.root.add(ground);
@@ -1378,7 +1381,7 @@ export class BlackoutVillage {
 
   _buildHospitalMap() {
     // Matte dark hospital tarmac & poured concrete courtyard (ZERO floor shine!)
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.hospGround);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(310, 310), this.mats.hospGround);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.root.add(ground);
@@ -1616,7 +1619,7 @@ export class BlackoutVillage {
 
   _buildIndustrialMap() {
     // Matte dark dockyard asphalt & concrete piers (ZERO floor shine!)
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.dockAsphalt);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(310, 310), this.mats.dockAsphalt);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.root.add(ground);
@@ -1782,7 +1785,7 @@ export class BlackoutVillage {
   }
 
   _buildSuburbsMap() {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.ground);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(310, 310), this.mats.ground);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.root.add(ground);
@@ -1941,7 +1944,7 @@ export class BlackoutVillage {
   }
 
   _buildBunkerMap() {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.dockAsphalt);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(310, 310), this.mats.dockAsphalt);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.root.add(ground);
@@ -2078,8 +2081,136 @@ export class BlackoutVillage {
   }
 
   // =========================================================================
+  // v3.3.0 FAR-OUTER DISTRICT RING (+8 Enterable Buildings = 33 per Sandbox Map!)
+  // Expands all 5 sandbox maps from 188m -> 248m x 248m with non-overlapping avenues!
+  // =========================================================================
+  _buildSandboxFarOuterDistrict() {
+    const roadMat = this.mapId === 'hospital'
+      ? this.mats.hospFloor
+      : (this.mapId === 'industrial' || this.mapId === 'bunker')
+        ? this.mats.concrete
+        : this.mats.road;
+    const addLane = (w, d, x, z, y) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), roadMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+
+    // Extend central avenues smoothly from ±92m -> ±122m (zero overlap with existing ±92m strips!)
+    addLane(4.8, 30, 0, -107, 0.016);
+    addLane(4.8, 30, 0,  107, 0.016);
+    addLane(30, 4.8, -107, 0, 0.024);
+    addLane(30, 4.8,  107, 0, 0.024);
+
+    // Far-Outer Ring Boulevard (±94m) & Perimeter Patrol Ring (±116m), staggered Y -> 0 z-fighting!
+    addLane(3.8, 236, -94, 0, 0.016);
+    addLane(3.8, 236,  94, 0, 0.016);
+    addLane(236, 3.8, 0, -94, 0.024);
+    addLane(236, 3.8, 0,  94, 0.024);
+    addLane(3.2, 236, -116, 0, 0.016);
+    addLane(3.2, 236,  116, 0, 0.016);
+    addLane(236, 3.2, 0, -116, 0.024);
+    addLane(236, 3.2, 0,  116, 0.024);
+
+    const themes = {
+      oakhaven: {
+        a: { extMat: this.mats.woodExt, floorMat: this.mats.floor, flatRoof: false, stone: false },
+        b: { extMat: this.mats.stone, floorMat: this.mats.floor, flatRoof: true, stone: true },
+        c: { extMat: this.mats.plaster, floorMat: this.mats.floor, flatRoof: false, stone: false },
+        names: [
+          'OLD MILL WAREHOUSE', 'NORTH QUARANTINE GATEHOUSE', 'ABANDONED SAWMILL', 'EAST COUNTY CLINIC',
+          'SOUTH FREIGHT BARN', 'ROUTE-9 MOTEL SOUTH', 'WEST WATER TOWER SHED', 'OUTSKIRT FARMHOUSE'
+        ]
+      },
+      hospital: {
+        a: { extMat: this.mats.hospWall, floorMat: this.mats.hospFloor, flatRoof: true, stone: true },
+        b: { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true },
+        c: { extMat: this.mats.hospWall, floorMat: this.mats.hospFloor, flatRoof: true, stone: true },
+        names: [
+          'BIOLAB QUARANTINE ANNEX', 'NORTH RESEARCH PAVILION', 'AUTOPSY WING D', 'EAST AMBULANCE BAY',
+          'SOUTH GENERATOR ANNEX', 'BLOOD BANK VAULT', 'WEST PATIENT BARRACKS', 'ISOLATION WARD E'
+        ]
+      },
+      industrial: {
+        a: { extMat: this.mats.containerRed, floorMat: this.mats.concrete, flatRoof: true, stone: true },
+        b: { extMat: this.mats.concrete, floorMat: this.mats.concrete, flatRoof: true, stone: true },
+        c: { extMat: this.mats.containerBlue, floorMat: this.mats.concrete, flatRoof: true, stone: true },
+        names: [
+          'NORTH DRYDOCK WORKSHOP', 'SHIPYARD FOUNDRY', 'EAST CONTAINER CONTROL', 'BULK OIL TERMINAL',
+          'SOUTH PIER CUSTOMS', 'TUGBOAT ENGINE HOUSE', 'WEST SCRAP YARD SHED', 'HARBOR RADAR POST'
+        ]
+      },
+      suburbs: {
+        a: { extMat: this.mats.woodExt, floorMat: this.mats.floor, flatRoof: false, stone: false },
+        b: { extMat: this.mats.plaster, floorMat: this.mats.floor, flatRoof: false, stone: false },
+        c: { extMat: this.mats.stone, floorMat: this.mats.floor, flatRoof: true, stone: true },
+        names: [
+          'CEDAR RIDGE MANOR', 'NORTH ELEMENTARY ANNEX', 'OAKWOOD CUL-DE-SAC HOME', 'EAST STRIP PLAZA',
+          'SOUTH CHURCH RECTORY', 'PINECREST GARAGE', 'WEST PARK RANGER CABIN', 'SUBURBAN HARDWARE DEPOT'
+        ]
+      },
+      bunker: {
+        a: { extMat: this.mats.concrete, floorMat: this.mats.concrete, flatRoof: true, stone: true },
+        b: { extMat: this.mats.containerOlive, floorMat: this.mats.concrete, flatRoof: true, stone: true },
+        c: { extMat: this.mats.containerBlue, floorMat: this.mats.concrete, flatRoof: true, stone: true },
+        names: [
+          'NORTH MISSILE SILO BAY', 'COMMAND BUNKER ALPHA', 'EAST SWITCHYARD TOWER', 'ARMORED CONVOY GARAGE',
+          'SOUTH RAIL DEPOT', 'DEEP STORAGE VAULT B', 'WEST PERIMETER BARRACKS', 'DECON TUNNEL STATION'
+        ]
+      }
+    };
+    const th = themes[this.mapId] || themes.oakhaven;
+
+    const specs = [
+      { id: 'far_nw', x: -105, z:  -60, w: 12.6, d: 10.6, h: 4.3, doorSide: 'E', mat: th.b, lightType: 'red',    graffiti: ['BLACK-BOX', 'OUTER NW'] },
+      { id: 'far_n',  x:  -24, z: -106, w: 13.4, d: 10.6, h: 4.4, doorSide: 'S', mat: th.a, lightType: 'none',   graffiti: ['NO ESCAPE', 'NORTH'] },
+      { id: 'far_ne', x:  105, z:  -60, w: 12.6, d: 10.6, h: 4.4, doorSide: 'W', mat: th.c, lightType: 'clinic', graffiti: ['SECTOR NE', 'SIGNAL'] },
+      { id: 'far_e',  x:  106, z:   24, w: 12.6, d: 10.6, h: 4.2, doorSide: 'W', mat: th.a, lightType: 'none' },
+      { id: 'far_se', x:   62, z:  106, w: 13.0, d: 10.6, h: 4.4, doorSide: 'N', mat: th.b, lightType: 'warm',   graffiti: ['DRIVE #3', 'HOLD'] },
+      { id: 'far_s',  x:  -24, z:  106, w: 13.0, d: 10.6, h: 4.3, doorSide: 'N', mat: th.c, lightType: 'none' },
+      { id: 'far_sw', x: -105, z:   60, w: 12.6, d: 10.6, h: 4.2, doorSide: 'E', mat: th.a, lightType: 'red' },
+      { id: 'far_w',  x: -106, z:  -18, w: 12.6, d: 10.6, h: 4.2, doorSide: 'E', mat: th.b, lightType: 'none' }
+    ];
+    for (let i = 0; i < specs.length; i++) {
+      const s = specs[i];
+      this._buildHouse({
+        ...s.mat,
+        id: s.id, name: th.names[i],
+        x: s.x, z: s.z, w: s.w, d: s.d, h: s.h,
+        doorSide: s.doorSide, lightType: s.lightType,
+        graffiti: s.graffiti
+      });
+    }
+
+    // Atmospheric far-outer roadblocks strictly clear of all doorways!
+    this._addWreckedVehicle(-93.5, -93.5, false, 'police');
+    this._addWreckedVehicle( 93.5, -93.5, false, 'ambulance');
+    this._addWreckedVehicle(-93.5,  93.5, false, 'van');
+    this._addWreckedVehicle( 93.5,  93.5, false, 'pickup');
+    this._addSandbagWall(-92.0,  2.0, 4, true);
+    this._addSandbagWall( 92.0, -2.0, 4, true);
+    this._addSandbagWall( 14.0, -92.0, 4, false);
+    this._addSandbagWall(-14.0,  92.0, 4, false);
+    if (this.mapId === 'industrial' || this.mapId === 'bunker') {
+      this._addFuelSilo(-116, -98, 2.8, 6.8);
+      this._addFuelSilo( 116, -98, 2.8, 6.8);
+      this._addFuelSilo(-116,  98, 2.8, 6.8);
+      this._addFuelSilo( 116,  98, 2.8, 6.8);
+    } else if (this.mapId === 'hospital') {
+      this._addHospitalGurney(-91.0, -34.0, 0.2);
+      this._addHospitalGurney( 91.0,  46.0, -0.3);
+    } else {
+      for (const [tx, tz] of [[-116, -98], [116, -98], [-116, 98], [116, 98], [46, -112], [-64, 112]]) {
+        this._buildOrganicTree(tx, tz, 1.15);
+      }
+    }
+  }
+
+  // =========================================================================
   // NO MORE ROOM IN HELL (NMRiH) OBJECTIVE ESCAPE MAPS (nmo_broadway, nmo_shelter)
-  // Linear 4-Sector Blackout Corridors with Physical Lockable Gates & Chained Objectives!
+  // Linear 5-Sector Blackout Corridors with 4 Physical Lockable Gates & 7-Stage Marathon!
   // =========================================================================
   _addNmoSectorDivider(z, gateId, label, openStyle = 'swing', visualKind = 'chain', interactable = true) {
     // Solid concrete/steel perimeter divider wings spanning [-44, -4.2] and [+4.2, +44] (sealed tight!)
@@ -2222,8 +2353,8 @@ export class BlackoutVillage {
   }
 
   _buildNmoSharedGenAndExtract(genLabel, extractLabel, isShelter = false) {
-    // Sector 2 Power Generator / Reactor Console at (6.8, 11.5) — clear of all doors!
-    const gx = 6.8, gz = 11.5;
+    // Sector 2 Power Generator / Reactor Console at (6.8, 50.5) — clear of all doors!
+    const gx = 6.8, gz = 50.5;
     this._addBox(2.4, 1.65, 1.45, gx, 0.85, gz, isShelter ? this.mats.containerBlue : this.mats.containerOchre, true, true);
     const ledMat = new THREE.MeshBasicMaterial({ color: 0xff2211 });
     this.genLed = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), ledMat);
@@ -2239,8 +2370,8 @@ export class BlackoutVillage {
       radius: 3.6
     });
 
-    // Sector 4 Extraction Plaza Beacon / Surface Lift at (0, -68)
-    const ex = 0, ez = -68;
+    // Sector 5 Extraction Plaza Beacon / Surface Lift at (0, -108)
+    const ex = 0, ez = -108;
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.0, 0.14, 20), this.mats.concrete);
     pad.position.set(ex, 0.08, ez);
     pad.receiveShadow = true;
@@ -2258,7 +2389,7 @@ export class BlackoutVillage {
     this.beaconLight = this._addVirtualLight(0x33ff77, 8.0, 18, 1.8, ex, 7.2, ez - 4.4);
 
     // Emergency floodlights triggered when Sector 2 generator is restored
-    for (const [fx, fz] of [[-4.5, 14], [4.5, -24], [0, -60]]) {
+    for (const [fx, fz] of [[-4.5, 50], [4.5, 2], [-4.5, -48], [0, -96]]) {
       this.emergencyLights.push(this._addVirtualLight(isShelter ? 0xff4428 : 0xffcc77, 0, 18, 1.8, fx, 4.2, fz));
     }
 
@@ -2269,12 +2400,12 @@ export class BlackoutVillage {
       radius: 4.5
     });
 
-    this.sparkLight = this._addVirtualLight(0xffb454, 0, 13, 1.8, -4.5, 4.2, 48);
+    this.sparkLight = this._addVirtualLight(0xffb454, 0, 13, 1.8, -4.5, 4.2, 88);
   }
 
   _buildNmoBroadwayMap() {
-    // 1. Dark wet Broadway asphalt ground & standardized non-overlapping avenues
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 210), this.mats.dockAsphalt);
+    // 1. Dark wet Broadway asphalt ground & standardized non-overlapping avenues (244m marathon!)
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 290), this.mats.dockAsphalt);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.root.add(ground);
@@ -2287,73 +2418,88 @@ export class BlackoutVillage {
       m.receiveShadow = true;
       this.root.add(m);
     };
-    addRoad(9.0, 162, 0, 0, 0.016); // Main Broadway Avenue
-    for (const cz of [53, 12, -27, -64]) addRoad(78, 4.6, 0, cz, 0.024);
+    addRoad(9.0, 242, 0, 0, 0.016); // Main 242m Broadway Avenue
+    for (const cz of [96, 51, 2, -49, -95]) addRoad(78, 4.6, 0, cz, 0.024);
 
     const brick = { extMat: this.mats.stone, floorMat: this.mats.floor, flatRoof: true, stone: true };
     const plaster = { extMat: this.mats.plaster, floorMat: this.mats.floor, flatRoof: true, stone: false };
     const darkB = { extMat: this.mats.woodExt, floorMat: this.mats.floor, flatRoof: true, stone: false };
 
-    // SECTOR 1 (Start z=+72 -> Chained Broadway Gate z=+32)
-    this._buildHouse({ ...darkB,   id: 's1_w1', name: 'BACK-ALLEY PAWNSHOP',   x: -14.5, z: 62, w: 10.0, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'warm', graffiti: ['CUTTERS', 'INSIDE'] });
-    this._buildHouse({ ...plaster, id: 's1_e1', name: 'BROADWAY DINER',        x:  14.5, z: 62, w: 10.0, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none', graffiti: ['NO HELP', 'COMING'] });
-    this._buildHouse({ ...brick,   id: 's1_w2', name: 'SUBWAY TICKET OFFICE',  x: -14.5, z: 44, w: 10.0, d: 9.0, h: 4.1, doorSide: 'E', lightType: 'none', graffiti: ['GATE', 'CHAINED'] });
-    this._buildHouse({ ...plaster, id: 's1_e2', name: 'CORNER LAUNDROMAT',     x:  14.5, z: 44, w: 10.0, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none' });
+    // SECTOR 1 (Start z=+112 -> Chained Broadway Gate z=+74)
+    this._buildHouse({ ...darkB,   id: 's1_w1', name: 'BACK-ALLEY PAWNSHOP',   x: -14.5, z: 105, w: 10.0, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'warm', graffiti: ['CUTTERS', 'INSIDE'] });
+    this._buildHouse({ ...plaster, id: 's1_e1', name: 'BROADWAY DINER',        x:  14.5, z: 105, w: 10.0, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none', graffiti: ['NO HELP', 'COMING'] });
+    this._buildHouse({ ...brick,   id: 's1_w2', name: 'SUBWAY TICKET OFFICE',  x: -14.5, z:  86, w: 10.0, d: 9.0, h: 4.1, doorSide: 'E', lightType: 'none', graffiti: ['GATE', 'CHAINED'] });
+    this._buildHouse({ ...plaster, id: 's1_e2', name: 'CORNER LAUNDROMAT',     x:  14.5, z:  86, w: 10.0, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none' });
 
-    // SECTOR 2 (z=+32 -> Steel Roll-Up Shutter z=-8)
-    this._buildHouse({ ...brick,   id: 's2_w1', name: 'BROADWAY CINEMA',       x: -15.0, z: 21, w: 11.0, d: 9.2, h: 4.6, doorSide: 'E', lightType: 'red', graffiti: ['FUEL', 'FOR GEN'] });
-    this._buildHouse({ ...plaster, id: 's2_e1', name: '24H BROADWAY PHARMACY', x:  15.0, z: 21, w: 10.4, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'clinic' });
-    this._buildHouse({ ...darkB,   id: 's2_w2', name: 'NEON ARCADE LOUNGE',    x: -15.0, z:  3, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
-    this._buildHouse({ ...brick,   id: 's2_e2', name: 'POWER UTILITY ROOM',    x:  15.0, z:  3, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none', graffiti: ['NO POWER', 'SHUTTER'] });
+    // SECTOR 2 (z=+74 -> Steel Roll-Up Shutter z=+26)
+    this._buildHouse({ ...brick,   id: 's2_w1', name: 'BROADWAY CINEMA',       x: -15.0, z:  62, w: 11.0, d: 9.0, h: 4.6, doorSide: 'E', lightType: 'red', graffiti: ['3 GAS CANS', 'FOR GEN'] });
+    this._buildHouse({ ...plaster, id: 's2_e1', name: '24H BROADWAY PHARMACY', x:  15.0, z:  62, w: 10.4, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'clinic' });
+    this._buildHouse({ ...darkB,   id: 's2_w2', name: 'NEON ARCADE LOUNGE',    x: -15.0, z:  40, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...brick,   id: 's2_e2', name: 'POWER UTILITY ROOM',    x:  15.0, z:  40, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none', graffiti: ['NO POWER', 'SHUTTER'] });
 
-    // SECTOR 3 (z=-8 -> Collapsed Barricade z=-46)
-    this._buildHouse({ ...brick,   id: 's3_w1', name: 'SWAT STAGING GARAGE',   x: -15.0, z: -18, w: 11.2, d: 9.2, h: 4.4, doorSide: 'E', lightType: 'clinic', graffiti: ['C4 CHARGE', 'ARMORY'] });
-    this._buildHouse({ ...plaster, id: 's3_e1', name: 'BROADWAY MOTEL ANNEX',  x:  15.0, z: -18, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
-    this._buildHouse({ ...darkB,   id: 's3_w2', name: 'BOOKSTORE RUINS',       x: -15.0, z: -35, w: 10.6, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'none' });
-    this._buildHouse({ ...brick,   id: 's3_e2', name: 'LIQUOR & PAWN',         x:  15.0, z: -35, w: 10.6, d: 9.0, h: 4.1, doorSide: 'W', lightType: 'warm' });
+    // SECTOR 3 (z=+26 -> Quarantine Checkpoint Gate z=-22)
+    this._buildHouse({ ...brick,   id: 's3_w1', name: 'FIRE RESCUE GARAGE',    x: -15.0, z:  14, w: 11.2, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'clinic', graffiti: ['HYDRAULIC', 'JAWS'] });
+    this._buildHouse({ ...plaster, id: 's3_e1', name: 'BROADWAY MOTEL ANNEX',  x:  15.0, z:  14, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...darkB,   id: 's3_w2', name: 'BOOKSTORE RUINS',       x: -15.0, z:  -9, w: 10.6, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...brick,   id: 's3_e2', name: 'LIQUOR & PAWN',         x:  15.0, z:  -9, w: 10.6, d: 9.0, h: 4.1, doorSide: 'W', lightType: 'warm' });
 
-    // SECTOR 4 (Extraction Plaza z=-46 -> -80)
-    this._buildHouse({ ...brick,   id: 's4_w1', name: 'EVAC COMMAND POST',     x: -16.0, z: -60, w: 10.8, d: 9.6, h: 4.2, doorSide: 'E', lightType: 'clinic', graffiti: ['HOLD', 'EVAC ZONE'] });
-    this._buildHouse({ ...plaster, id: 's4_e1', name: 'FIELD TRIAGE SHELTER',  x:  16.0, z: -60, w: 10.8, d: 9.6, h: 4.2, doorSide: 'W', lightType: 'warm' });
+    // SECTOR 4 (Deep Blackout Mid-Town z=-22 -> Collapsed Alley Barricade z=-74, 6 buildings!)
+    this._buildHouse({ ...brick,   id: 's4_w1', name: 'OLD BANK VAULT',        x: -15.0, z: -33, w: 11.0, d: 9.0, h: 4.5, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...plaster, id: 's4_e1', name: 'NORTH SUBWAY ENTRANCE', x:  15.0, z: -33, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
+    this._buildHouse({ ...brick,   id: 's4_w2', name: 'SWAT STAGING GARAGE',   x: -15.0, z: -49, w: 11.2, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'clinic', graffiti: ['C4 CORE #1', 'ARMORY'] });
+    this._buildHouse({ ...darkB,   id: 's4_e2', name: 'ABANDONED RECORD SHOP', x:  15.0, z: -49, w: 10.6, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...plaster, id: 's4_w3', name: 'BURNT TENEMENT HALL',   x: -15.0, z: -64, w: 10.8, d: 9.0, h: 4.3, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...brick,   id: 's4_e3', name: 'DEMOLITION STORAGE',    x:  15.0, z: -64, w: 10.8, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'warm', graffiti: ['C4 CORE #2', 'BREACH'] });
 
-    // 3 Physical Sector Chokepoint Dividers & Lockable NMRiH Gates!
-    this._addNmoSectorDivider( 32, 'nmo_gate_1', 'CHAINED BROADWAY GATE', 'swing', 'chain', true);
-    this._addNmoSectorDivider( -8, 'nmo_gate_2', 'STEEL ROLL-UP SHUTTER', 'slide_up', 'shutter', false);
-    this._addNmoSectorDivider(-46, 'nmo_gate_3', 'COLLAPSED ALLEY BARRICADE', 'breach', 'barricade', true);
+    // SECTOR 5 (Extraction Plaza z=-74 -> -122)
+    this._buildHouse({ ...brick,   id: 's5_w1', name: 'EVAC COMMAND POST',     x: -16.0, z: -86, w: 10.8, d: 9.4, h: 4.2, doorSide: 'E', lightType: 'clinic', graffiti: ['HOLD', 'EVAC ZONE'] });
+    this._buildHouse({ ...plaster, id: 's5_e1', name: 'FIELD TRIAGE SHELTER',  x:  16.0, z: -86, w: 10.8, d: 9.4, h: 4.2, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...darkB,   id: 's5_w2', name: 'HELIPAD GUARDHOUSE',    x: -16.0, z: -104, w: 10.6, d: 9.2, h: 4.2, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...brick,   id: 's5_e2', name: 'NORTH MUNITIONS SHED',  x:  16.0, z: -104, w: 10.6, d: 9.2, h: 4.2, doorSide: 'W', lightType: 'none' });
 
-    this._buildNmoSharedGenAndExtract('FUEL & START STREET GENERATOR', 'FIRE EVACUATION FLARE (35s)', false);
+    // 4 Physical Sector Chokepoint Dividers & Lockable NMRiH Gates!
+    this._addNmoSectorDivider( 74, 'nmo_gate_1', 'CHAINED BROADWAY GATE', 'swing', 'chain', true);
+    this._addNmoSectorDivider( 26, 'nmo_gate_2', 'STEEL ROLL-UP SHUTTER', 'slide_up', 'shutter', false);
+    this._addNmoSectorDivider(-22, 'nmo_gate_3', 'QUARANTINE CHECKPOINT GATE', 'swing', 'chain', true);
+    this._addNmoSectorDivider(-74, 'nmo_gate_4', 'COLLAPSED ALLEY BARRICADE', 'breach', 'barricade', true);
 
-    // Broadway Quarantine Cars, Ambulances, Police Barricades & Sandbags (strictly clear of doorways!)
-    this._addWreckedVehicle(-3.0, 53.0, true, 'police');
-    this._addWreckedVehicle( 3.2, 39.0, true, 'ambulance');
-    this._addWreckedVehicle(-3.2, 12.0, true, 'van');
-    this._addWreckedVehicle( 3.0, -26.5, true, 'police');
-    this._addWreckedVehicle(-3.0, -39.5, true, 'ambulance');
-    this._addWreckedVehicle(-9.5, -72.0, false, 'police');
-    this._addWreckedVehicle( 9.5, -72.0, false, 'ambulance');
+    this._buildNmoSharedGenAndExtract('FUEL & START STREET GENERATOR', 'FIRE EVACUATION FLARE (60s)', false);
 
-    this._addSandbagWall(-4.2, -58.0, 4, false);
-    this._addSandbagWall( 4.2, -58.0, 4, false);
-    this._addJerseyBarrier(2.4, 67.5, 2.4, false);
-    this._addJerseyBarrier(-2.4, 26.5, 2.4, false);
-    this._addJerseyBarrier(2.4, -14.5, 2.4, false);
+    // Broadway Quarantine Cars, Ambulances, Police Barricades & Sandbags (strictly clear of all 22 doorways!)
+    this._addWreckedVehicle(-3.0,  96.0, true, 'police');
+    this._addWreckedVehicle( 3.2,  80.5, true, 'ambulance');
+    this._addWreckedVehicle(-3.2,  51.0, true, 'van');
+    this._addWreckedVehicle( 3.0,  33.0, true, 'police');
+    this._addWreckedVehicle(-3.0,   2.5, true, 'ambulance');
+    this._addWreckedVehicle( 3.0, -16.0, true, 'van');
+    this._addWreckedVehicle(-3.0, -41.0, true, 'police');
+    this._addWreckedVehicle( 3.0, -56.5, true, 'ambulance');
+    this._addWreckedVehicle(-9.5, -115.0, false, 'police');
+    this._addWreckedVehicle( 9.5, -115.0, false, 'ambulance');
 
-    // Tall City Quarantine Perimeter Walls enclosing [-44, +44] x [-82, +82]
-    for (let z = -82; z <= 82; z += 12) {
-      const seg = Math.min(12, 82 - z + 6);
+    this._addSandbagWall(-4.2, -95.0, 4, false);
+    this._addSandbagWall( 4.2, -95.0, 4, false);
+    this._addJerseyBarrier(2.4, 109.5, 2.4, false);
+    this._addJerseyBarrier(-2.4, 68.5, 2.4, false);
+    this._addJerseyBarrier(2.4, 20.5, 2.4, false);
+    this._addJerseyBarrier(-2.4, -27.5, 2.4, false);
+
+    // Tall City Quarantine Perimeter Walls enclosing [-44, +44] x [-122, +122]
+    for (let z = -122; z <= 122; z += 12) {
+      const seg = Math.min(12, 122 - z + 6);
       this._addBox(0.6, 6.2, seg, -44, 3.1, z, this.mats.stone, true, true);
       this._addBox(0.6, 6.2, seg,  44, 3.1, z, this.mats.stone, true, true);
     }
     for (let x = -44; x <= 44; x += 12) {
       const seg = Math.min(12, 44 - x + 6);
-      this._addBox(seg, 6.2, 0.6, x, 3.1, -82, this.mats.stone, true, true);
-      this._addBox(seg, 6.2, 0.6, x, 3.1,  82, this.mats.stone, true, true);
+      this._addBox(seg, 6.2, 0.6, x, 3.1, -122, this.mats.stone, true, true);
+      this._addBox(seg, 6.2, 0.6, x, 3.1,  122, this.mats.stone, true, true);
     }
   }
 
   _buildNmoShelterMap() {
-    // 1. Cold concrete underground bunker deck & standardized non-overlapping corridors
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 210), this.mats.hospGround);
+    // 1. Cold concrete underground bunker deck & standardized non-overlapping corridors (244m marathon!)
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 290), this.mats.hospGround);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.root.add(ground);
@@ -2366,11 +2512,11 @@ export class BlackoutVillage {
       m.receiveShadow = true;
       this.root.add(m);
     };
-    addCorridor(9.0, 162, 0, 0, 0.016);
-    for (const cz of [53, 12, -27, -64]) addCorridor(78, 4.6, 0, cz, 0.024);
+    addCorridor(9.0, 242, 0, 0, 0.016);
+    for (const cz of [96, 51, 2, -49, -95]) addCorridor(78, 4.6, 0, cz, 0.024);
 
     // Overhead Heavy Bunker Tunnel Ribs along main spine for claustrophobic underground Shelter feel!
-    for (let rz = -74; rz <= 74; rz += 12) {
+    for (let rz = -114; rz <= 114; rz += 12) {
       this._addBox(12.0, 0.55, 0.75, 0, 5.15, rz, this.mats.concrete, false, true, false);
     }
 
@@ -2379,58 +2525,72 @@ export class BlackoutVillage {
     const bkO = { extMat: this.mats.containerOlive, floorMat: this.mats.concrete, flatRoof: true, stone: true };
     const bkR = { extMat: this.mats.containerRed, floorMat: this.mats.concrete, flatRoof: true, stone: true };
 
-    // SECTOR 1 (Intake z=+72 -> Bulkhead Airlock A z=+32)
-    this._buildHouse({ ...bkC, id: 's1_w1', name: 'INTAKE DORMITORY',       x: -14.5, z: 62, w: 10.0, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'red', graffiti: ['KEYCARD', 'DORM'] });
-    this._buildHouse({ ...bkB, id: 's1_e1', name: 'CRYO QUARANTINE WARD',   x:  14.5, z: 62, w: 10.0, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none', graffiti: ['BREACH', 'LEVEL 4'] });
-    this._buildHouse({ ...bkO, id: 's1_w2', name: 'AIRLOCK GUARD STATION',  x: -14.5, z: 44, w: 10.0, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'none' });
-    this._buildHouse({ ...bkC, id: 's1_e2', name: 'DECONTAMINATION LOCKER', x:  14.5, z: 44, w: 10.0, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none' });
+    // SECTOR 1 (Intake z=+112 -> Bulkhead Airlock A z=+74)
+    this._buildHouse({ ...bkC, id: 's1_w1', name: 'INTAKE DORMITORY',       x: -14.5, z: 105, w: 10.0, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'red', graffiti: ['KEYCARD', 'DORM'] });
+    this._buildHouse({ ...bkB, id: 's1_e1', name: 'CRYO QUARANTINE WARD',   x:  14.5, z: 105, w: 10.0, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none', graffiti: ['BREACH', 'LEVEL 4'] });
+    this._buildHouse({ ...bkO, id: 's1_w2', name: 'AIRLOCK GUARD STATION',  x: -14.5, z:  86, w: 10.0, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...bkC, id: 's1_e2', name: 'DECONTAMINATION LOCKER', x:  14.5, z:  86, w: 10.0, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none' });
 
-    // SECTOR 2 (z=+32 -> Reactor Blast Door B z=-8)
-    this._buildHouse({ ...bkC, id: 's2_w1', name: 'MEDICAL TRIAGE LAB',     x: -15.0, z: 21, w: 11.0, d: 9.2, h: 4.2, doorSide: 'E', lightType: 'clinic', graffiti: ['FUSE PACK', 'NEEDED'] });
-    this._buildHouse({ ...bkO, id: 's2_e1', name: 'HYDROPONICS BAY',        x:  15.0, z: 21, w: 10.4, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
-    this._buildHouse({ ...bkB, id: 's2_w2', name: 'CONTROL SUB-STATION',    x: -15.0, z:  3, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
-    this._buildHouse({ ...bkR, id: 's2_e2', name: 'REACTOR GALLERY',        x:  15.0, z:  3, w: 10.6, d: 9.0, h: 4.4, doorSide: 'W', lightType: 'red', graffiti: ['REACTOR', 'OFFLINE'] });
+    // SECTOR 2 (z=+74 -> Reactor Blast Door B z=+26)
+    this._buildHouse({ ...bkC, id: 's2_w1', name: 'MEDICAL TRIAGE LAB',     x: -15.0, z:  62, w: 11.0, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'clinic', graffiti: ['3 FUSES', 'NEEDED'] });
+    this._buildHouse({ ...bkO, id: 's2_e1', name: 'HYDROPONICS BAY',        x:  15.0, z:  62, w: 10.4, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...bkB, id: 's2_w2', name: 'CONTROL SUB-STATION',    x: -15.0, z:  40, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...bkR, id: 's2_e2', name: 'REACTOR GALLERY',        x:  15.0, z:  40, w: 10.6, d: 9.0, h: 4.4, doorSide: 'W', lightType: 'red', graffiti: ['REACTOR', 'OFFLINE'] });
 
-    // SECTOR 3 (z=-8 -> Welded Escape Grate z=-46)
-    this._buildHouse({ ...bkO, id: 's3_w1', name: 'MAINTENANCE TUNNEL BAY', x: -15.0, z: -18, w: 11.2, d: 9.2, h: 4.2, doorSide: 'E', lightType: 'warm', graffiti: ['WELDER', 'INSIDE'] });
-    this._buildHouse({ ...bkB, id: 's3_e1', name: 'SHELTER ARMORY VAULT',   x:  15.0, z: -18, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
-    this._buildHouse({ ...bkC, id: 's3_w2', name: 'FLOODED PUMPING ROOM',   x: -15.0, z: -35, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
-    this._buildHouse({ ...bkR, id: 's3_e2', name: 'BIO-WASTE STORAGE',      x:  15.0, z: -35, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
+    // SECTOR 3 (z=+26 -> Blast Bulkhead C z=-22)
+    this._buildHouse({ ...bkO, id: 's3_w1', name: 'SECURITY COMMAND DESK',  x: -15.0, z:  14, w: 11.2, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'warm', graffiti: ['OVERRIDE', 'MODULE'] });
+    this._buildHouse({ ...bkB, id: 's3_e1', name: 'SHELTER ARMORY VAULT',   x:  15.0, z:  14, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...bkC, id: 's3_w2', name: 'FLOODED PUMPING ROOM',   x: -15.0, z:  -9, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...bkR, id: 's3_e2', name: 'BIO-WASTE STORAGE',      x:  15.0, z:  -9, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
 
-    // SECTOR 4 (Surface Extraction Lift z=-46 -> -80)
-    this._buildHouse({ ...bkB, id: 's4_w1', name: 'LIFT CONTROL ROOM',      x: -16.0, z: -60, w: 10.8, d: 9.6, h: 4.4, doorSide: 'E', lightType: 'clinic', graffiti: ['SURFACE', 'ESCAPE'] });
-    this._buildHouse({ ...bkC, id: 's4_e1', name: 'EMERGENCY MED BAY',      x:  16.0, z: -60, w: 10.8, d: 9.6, h: 4.4, doorSide: 'W', lightType: 'warm' });
+    // SECTOR 4 (Deep Sub-Level z=-22 -> Welded Escape Grate z=-74, 6 buildings!)
+    this._buildHouse({ ...bkC, id: 's4_w1', name: 'SUB-LEVEL CRYO CELLS',   x: -15.0, z: -33, w: 11.0, d: 9.0, h: 4.3, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...bkB, id: 's4_e1', name: 'SERVER COOLING BAY',     x:  15.0, z: -33, w: 10.6, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'clinic' });
+    this._buildHouse({ ...bkO, id: 's4_w2', name: 'MAINTENANCE TUNNEL BAY', x: -15.0, z: -49, w: 11.2, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'warm', graffiti: ['WELDER #1', 'INSIDE'] });
+    this._buildHouse({ ...bkR, id: 's4_e2', name: 'CONTAINMENT LAB 07',     x:  15.0, z: -49, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
+    this._buildHouse({ ...bkC, id: 's4_w3', name: 'VENTILATION SHAFT ROOM', x: -15.0, z: -64, w: 10.8, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...bkO, id: 's4_e3', name: 'ACETYLENE GAS LOCKER',   x:  15.0, z: -64, w: 10.8, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'warm', graffiti: ['WELDER #2', 'CUT GRATE'] });
 
-    // 3 Physical Heavy Blast Doors & Welded Grate!
-    this._addNmoSectorDivider( 32, 'nmo_gate_1', 'BULKHEAD AIRLOCK A', 'slide_side', 'airlock', true);
-    this._addNmoSectorDivider( -8, 'nmo_gate_2', 'REACTOR BLAST DOOR B', 'slide_side', 'airlock', false);
-    this._addNmoSectorDivider(-46, 'nmo_gate_3', 'WELDED ESCAPE GRATE', 'breach', 'grate', true);
+    // SECTOR 5 (Surface Extraction Lift z=-74 -> -122)
+    this._buildHouse({ ...bkB, id: 's5_w1', name: 'LIFT CONTROL ROOM',      x: -16.0, z: -86, w: 10.8, d: 9.4, h: 4.4, doorSide: 'E', lightType: 'clinic', graffiti: ['SURFACE', 'ESCAPE'] });
+    this._buildHouse({ ...bkC, id: 's5_e1', name: 'EMERGENCY MED BAY',      x:  16.0, z: -86, w: 10.8, d: 9.4, h: 4.4, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...bkR, id: 's5_w2', name: 'AUXILIARY LIFT SHAFT',   x: -16.0, z: -104, w: 10.6, d: 9.2, h: 4.4, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...bkO, id: 's5_e2', name: 'SURFACE GEAR LOCKER',    x:  16.0, z: -104, w: 10.6, d: 9.2, h: 4.4, doorSide: 'W', lightType: 'none' });
 
-    this._buildNmoSharedGenAndExtract('RESTORE REACTOR POWER', 'ACTIVATE SURFACE EXTRACTION LIFT (40s)', true);
+    // 4 Physical Heavy Blast Doors & Welded Escape Grate!
+    this._addNmoSectorDivider( 74, 'nmo_gate_1', 'BULKHEAD AIRLOCK A', 'slide_side', 'airlock', true);
+    this._addNmoSectorDivider( 26, 'nmo_gate_2', 'REACTOR BLAST DOOR B', 'slide_side', 'airlock', false);
+    this._addNmoSectorDivider(-22, 'nmo_gate_3', 'BLAST BULKHEAD C', 'slide_side', 'airlock', true);
+    this._addNmoSectorDivider(-74, 'nmo_gate_4', 'WELDED ESCAPE GRATE', 'breach', 'grate', true);
 
-    // Bunker Crates, Gurneys, Silos, Sandbags & Barriers (strictly clear of doorways!)
-    this._addHospitalGurney(-3.0, 53.0, 0.25);
-    this._addHospitalGurney( 3.2, 39.0, -0.35);
-    this._addShippingContainer(-28.0, 12.0, true, 'containerBlue', false);
-    this._addShippingContainer( 28.0, -27.0, true, 'containerOlive', false);
-    this._addFuelSilo(-32, -62, 2.8, 6.5);
-    this._addFuelSilo( 32, -62, 2.8, 6.5);
-    this._addSandbagWall(-4.2, -58.0, 4, false);
-    this._addSandbagWall( 4.2, -58.0, 4, false);
-    this._addJerseyBarrier(2.4, 67.5, 2.4, false);
-    this._addJerseyBarrier(-2.4, 26.5, 2.4, false);
-    this._addJerseyBarrier(2.4, -14.5, 2.4, false);
+    this._buildNmoSharedGenAndExtract('RESTORE REACTOR POWER', 'ACTIVATE SURFACE EXTRACTION LIFT (65s)', true);
+
+    // Bunker Crates, Gurneys, Silos, Sandbags & Barriers (strictly clear of all 22 doorways!)
+    this._addHospitalGurney(-3.0,  96.0, 0.25);
+    this._addHospitalGurney( 3.2,  80.5, -0.35);
+    this._addHospitalGurney(-3.0, -41.0, 0.2);
+    this._addShippingContainer(-28.0,  51.0, true, 'containerBlue', false);
+    this._addShippingContainer( 28.0,   2.0, true, 'containerOlive', false);
+    this._addShippingContainer(-28.0, -49.0, true, 'containerRed', false);
+    this._addFuelSilo(-32, -104, 2.8, 6.5);
+    this._addFuelSilo( 32, -104, 2.8, 6.5);
+    this._addSandbagWall(-4.2, -95.0, 4, false);
+    this._addSandbagWall( 4.2, -95.0, 4, false);
+    this._addJerseyBarrier(2.4, 109.5, 2.4, false);
+    this._addJerseyBarrier(-2.4, 68.5, 2.4, false);
+    this._addJerseyBarrier(2.4, 20.5, 2.4, false);
+    this._addJerseyBarrier(-2.4, -27.5, 2.4, false);
 
     // Reinforced Underground Concrete Bunker Perimeter Walls
-    for (let z = -82; z <= 82; z += 12) {
-      const seg = Math.min(12, 82 - z + 6);
+    for (let z = -122; z <= 122; z += 12) {
+      const seg = Math.min(12, 122 - z + 6);
       this._addBox(0.7, 5.8, seg, -44, 2.9, z, this.mats.concrete, true, true);
       this._addBox(0.7, 5.8, seg,  44, 2.9, z, this.mats.concrete, true, true);
     }
     for (let x = -44; x <= 44; x += 12) {
       const seg = Math.min(12, 44 - x + 6);
-      this._addBox(seg, 5.8, 0.7, x, 2.9, -82, this.mats.concrete, true, true);
-      this._addBox(seg, 5.8, 0.7, x, 2.9,  82, this.mats.concrete, true, true);
+      this._addBox(seg, 5.8, 0.7, x, 2.9, -122, this.mats.concrete, true, true);
+      this._addBox(seg, 5.8, 0.7, x, 2.9,  122, this.mats.concrete, true, true);
     }
   }
 
@@ -2454,7 +2614,7 @@ export class BlackoutVillage {
       });
     };
 
-    // === CHAINED NMRiH OBJECTIVE TOOLS & PARTS (Sector 1 -> Sector 2 -> Sector 3) ===
+    // === CHAINED 7-STAGE NMRiH OBJECTIVE TOOLS & PARTS (Sectors 1 -> 2 -> 3 -> 4 -> 5) ===
     addPk('nmo_tool_1', 'nmo_tool_1', 's1_w1', [1.8, 0.36, 1.8], {
       visual: isShelter ? 'dogtag' : 'nmo_cutters',
       label: isShelter ? 'SECURITY OVERRIDE KEYCARD' : 'HEAVY BOLT CUTTERS'
@@ -2467,12 +2627,24 @@ export class BlackoutVillage {
       visual: isShelter ? 'fuse' : 'nmo_fuel',
       label: isShelter ? 'REACTOR FUSE PACK #2' : 'GASOLINE CAN #2'
     });
+    addPk('nmo_part_3', 'nmo_part', 's2_w2', [1.8, 0.36, 1.8], {
+      visual: isShelter ? 'fuse' : 'nmo_fuel',
+      label: isShelter ? 'REACTOR FUSE PACK #3' : 'GASOLINE CAN #3'
+    });
     addPk('nmo_tool_2', 'nmo_tool_2', 's3_w1', [1.8, 0.36, 1.8], {
+      visual: isShelter ? 'blackbox' : 'nmo_cutters',
+      label: isShelter ? 'SUB-LEVEL OVERRIDE MODULE' : 'HYDRAULIC BREACH JAWS'
+    });
+    addPk('nmo_breach_1', 'nmo_breach', 's4_w2', [1.8, 0.36, 1.8], {
       visual: isShelter ? 'nmo_welder' : 'blackbox',
-      label: isShelter ? 'ACETYLENE WELDING TORCH' : 'C4 BREACH CHARGE'
+      label: isShelter ? 'ACETYLENE WELDING TANK #1' : 'C4 DETONATOR CORE #1'
+    });
+    addPk('nmo_breach_2', 'nmo_breach', 's4_e3', [-1.8, 0.36, -1.8], {
+      visual: isShelter ? 'nmo_welder' : 'blackbox',
+      label: isShelter ? 'ACETYLENE WELDING TANK #2' : 'C4 DETONATOR CORE #2'
     });
 
-    // === PROGRESSIVE SCAVENGEABLE ARSENAL (Stronger guns as you breach deeper sectors!) ===
+    // === PROGRESSIVE SCAVENGEABLE ARSENAL ACROSS ALL 5 SECTORS ===
     addPk('nmo_wpn_axe',     'weapon', 's1_w1', 'table', { weaponId: 'fireaxe', label: 'HEAVY FIRE AXE' });
     addPk('nmo_wpn_shotgun', 'weapon', 's1_e1', 'table', { weaponId: 'shotgun', label: 'M870 PUMP SHOTGUN' });
     addPk('nmo_wpn_smg',     'weapon', 's1_w2', 'table', { weaponId: 'smg',     label: 'MP5A3 SMG' });
@@ -2482,23 +2654,28 @@ export class BlackoutVillage {
     addPk('nmo_wpn_m4a1',    'weapon', 's2_w2', 'table', { weaponId: 'm4a1',    label: 'M4A1 SOPMOD CARBINE' });
     addPk('nmo_wpn_spas',    'weapon', 's2_e2', 'table', { weaponId: 'spas12',  label: 'SPAS-12 COMBAT SHOTGUN' });
 
-    addPk('nmo_wpn_scar',    'weapon', 's3_w1', 'table', { weaponId: 'scar',    label: 'SCAR-H 7.62 BATTLE RIFLE' });
+    addPk('nmo_wpn_rifle',   'weapon', 's3_w1', 'table', { weaponId: 'rifle',   label: 'AK-74M CARBINE' });
     addPk('nmo_wpn_vector',  'weapon', 's3_e1', 'table', { weaponId: 'vector',  label: 'KRISS VECTOR .45' });
     addPk('nmo_wpn_deagle',  'weapon', 's3_w2', 'table', { weaponId: 'deagle',  label: 'DESERT EAGLE .50 AE' });
-    addPk('nmo_wpn_m249',    'weapon', 's3_e2', 'table', { weaponId: 'm249',    label: 'M249 SAW LMG' });
 
-    addPk('nmo_wpn_barrett', 'weapon', 's4_w1', 'table', { weaponId: 'barrett', label: 'M82A1 .50 CAL SNIPER' });
-    addPk('nmo_wpn_sniper',  'weapon', 's4_e1', 'table', { weaponId: 'sniper',  label: 'M24 HUNTING RIFLE' });
+    addPk('nmo_wpn_scar',    'weapon', 's4_w1', 'table', { weaponId: 'scar',    label: 'SCAR-H 7.62 BATTLE RIFLE' });
+    addPk('nmo_wpn_m249',    'weapon', 's4_w2', 'table', { weaponId: 'm249',    label: 'M249 SAW LMG' });
+    addPk('nmo_wpn_sniper',  'weapon', 's4_e2', 'table', { weaponId: 'sniper',  label: 'M24 HUNTING RIFLE' });
+
+    addPk('nmo_wpn_barrett', 'weapon', 's5_w1', 'table', { weaponId: 'barrett', label: 'M82A1 .50 CAL SNIPER' });
+    addPk('nmo_wpn_m249_5',  'weapon', 's5_e2', 'table', { weaponId: 'm249',    label: 'M249 SAW LMG' });
 
     // === AMMO CRATES & MEDKITS IN EVERY SECTOR ===
     addPk('nmo_ammo_1', 'ammo',   's1_w2', [1.8, 0.30, 1.6],  { label: 'AMMO CRATE' });
     addPk('nmo_med_1',  'medkit', 's1_e1', [-1.8, 0.28, 1.6], { label: 'FIELD MEDKIT (+55 HP)' });
     addPk('nmo_ammo_2', 'ammo',   's2_w2', [1.8, 0.30, 1.6],  { label: 'AMMO CRATE' });
     addPk('nmo_med_2',  'medkit', 's2_e1', 'table',           { label: 'PHARMACY MEDKIT + PILLS' });
-    addPk('nmo_ammo_3', 'ammo',   's3_w2', [1.8, 0.30, 1.6],  { label: 'SWAT AMMO CRATE' });
+    addPk('nmo_ammo_3', 'ammo',   's3_w2', [1.8, 0.30, 1.6],  { label: 'SECTOR 3 AMMO CRATE' });
     addPk('nmo_med_3',  'medkit', 's3_e1', [-1.8, 0.28, 1.6], { label: 'FIELD MEDKIT (+55 HP)' });
-    addPk('nmo_ammo_4', 'ammo',   's4_w1', [1.8, 0.30, 1.8],  { label: 'EVAC AMMO CRATE' });
-    addPk('nmo_med_4',  'medkit', 's4_e1', [-1.8, 0.28, 1.8], { label: 'EVAC FIELD MEDKIT' });
+    addPk('nmo_ammo_4', 'ammo',   's4_w3', [1.8, 0.30, 1.6],  { label: 'SWAT AMMO CRATE' });
+    addPk('nmo_med_4',  'medkit', 's4_e1', [-1.8, 0.28, 1.6], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPk('nmo_ammo_5', 'ammo',   's5_w1', [1.8, 0.30, 1.8],  { label: 'EVAC AMMO CRATE' });
+    addPk('nmo_med_5',  'medkit', 's5_e1', [-1.8, 0.28, 1.8], { label: 'EVAC FIELD MEDKIT' });
   }
 
   _createPickupVisual(kind, weaponId) {
@@ -2743,7 +2920,17 @@ export class BlackoutVillage {
     addPickup('wpn_spas12_hardware', 'weapon', 'hardware', 'table', { weaponId: 'spas12', label: 'SPAS-12 COMBAT SHOTGUN' });
     addPickup('wpn_vector_bus', 'weapon', 'busdepot', 'table', { weaponId: 'vector', label: 'KRISS VECTOR .45' });
 
-    // AMMO & MEDKITS across Inner & Outer Sectors (Medkits also grant Bandages + Phalanx Pills!)
+    // Extra high-tier weapons, ammo & medkits across the 8 Far-Outer District Buildings (248m maps!)
+    addPickup('wpn_m249_farnw',    'weapon', 'far_nw', 'table', { weaponId: 'm249',    label: 'M249 SAW LMG' });
+    addPickup('wpn_barrett_farne', 'weapon', 'far_ne', 'table', { weaponId: 'barrett', label: 'M82A1 .50 CAL SNIPER' });
+    addPickup('wpn_scar_farse',    'weapon', 'far_se', 'table', { weaponId: 'scar',    label: 'SCAR-H 7.62 BATTLE RIFLE' });
+    addPickup('wpn_vector_farsw',  'weapon', 'far_sw', 'table', { weaponId: 'vector',  label: 'KRISS VECTOR .45' });
+    addPickup('wpn_spas_farn',     'weapon', 'far_n',  'table', { weaponId: 'spas12',  label: 'SPAS-12 COMBAT SHOTGUN' });
+    addPickup('wpn_deagle_fare',   'weapon', 'far_e',  'table', { weaponId: 'deagle',  label: 'DESERT EAGLE .50 AE' });
+    addPickup('wpn_m4a1_fars',     'weapon', 'far_s',  'table', { weaponId: 'm4a1',    label: 'M4A1 SOPMOD CARBINE' });
+    addPickup('wpn_sniper_farw',   'weapon', 'far_w',  'table', { weaponId: 'sniper',  label: 'M24 HUNTING RIFLE' });
+
+    // AMMO & MEDKITS across Inner, Mid, Outer & Far-Outer Sectors (Medkits also grant Bandages + Phalanx Pills!)
     addPickup('ammo_store', 'ammo', 'store', [-2.2, 0.3, -1.8], { label: 'AMMO CRATE' });
     addPickup('ammo_barn', 'ammo', 'barn', [2.6, 0.3, 1.8], { label: 'AMMO CRATE' });
     addPickup('ammo_se', 'ammo', 'se_house', [-2.0, 0.3, 1.6], { label: 'AMMO CRATE' });
@@ -2755,6 +2942,10 @@ export class BlackoutVillage {
     addPickup('ammo_lumber', 'ammo', 'lumbermill', [2.8, 0.3, -1.8], { label: 'OUTER AMMO CRATE' });
     addPickup('ammo_water', 'ammo', 'waterworks', [-2.4, 0.3, -2.0], { label: 'OUTER AMMO CRATE' });
     addPickup('ammo_bus', 'ammo', 'busdepot', [-2.6, 0.3, 1.8], { label: 'OUTER AMMO CRATE' });
+    addPickup('ammo_farnw', 'ammo', 'far_nw', [-2.4, 0.3, -1.8], { label: 'FAR-OUTER AMMO CRATE' });
+    addPickup('ammo_farne', 'ammo', 'far_ne', [2.4, 0.3, -1.8], { label: 'FAR-OUTER AMMO CRATE' });
+    addPickup('ammo_farse', 'ammo', 'far_se', [2.4, 0.3, 1.8], { label: 'FAR-OUTER AMMO CRATE' });
+    addPickup('ammo_farsw', 'ammo', 'far_sw', [-2.4, 0.3, 1.8], { label: 'FAR-OUTER AMMO CRATE' });
 
     addPickup('med_millers', 'medkit', 'millers', [-2.0, 0.28, 1.8], { label: 'FIELD MEDKIT (+55 HP)' });
     addPickup('med_clinic', 'medkit', 'clinic', 'table', { label: 'FIELD MEDKIT (+55 HP)' });
@@ -2766,15 +2957,22 @@ export class BlackoutVillage {
     addPickup('med_diner', 'medkit', 'diner', [-2.2, 0.28, 1.8], { label: 'FIELD MEDKIT (+55 HP)' });
     addPickup('med_post', 'medkit', 'postoffice', [2.0, 0.28, -1.8], { label: 'FIELD MEDKIT (+55 HP)' });
     addPickup('med_hardware', 'medkit', 'hardware', [2.2, 0.28, 1.6], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPickup('med_farn', 'medkit', 'far_n', [-2.4, 0.28, -1.8], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPickup('med_fare', 'medkit', 'far_e', [2.4, 0.28, 1.8], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPickup('med_fars', 'medkit', 'far_s', [2.4, 0.28, -1.8], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPickup('med_farw', 'medkit', 'far_w', [-2.4, 0.28, 1.8], { label: 'FIELD MEDKIT (+55 HP)' });
 
-    // CH.1 — BLACKOUT PROTOCOL: 5 FUSE CELLS (Inner + Outer Exploration!)
+    // CH.1 — BLACKOUT PROTOCOL: 8 FUSE CELLS (Inner + Mid + Far-Outer 248m Campaign!)
     addPickup('fuse_1', 'fuse', 'cottage', [-2.0, 0.42, 1.8], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
     addPickup('fuse_2', 'fuse', 'clinic', [2.2, 0.42, -1.6], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
     addPickup('fuse_3', 'fuse', 'redshack', [1.6, 0.42, 1.5], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
     addPickup('fuse_4', 'fuse', 'firestation', [2.2, 0.42, -1.8], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
     addPickup('fuse_5', 'fuse', 'waterworks', [-2.0, 0.42, 2.0], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
+    addPickup('fuse_6', 'fuse', 'far_nw', [2.2, 0.42, 1.8], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
+    addPickup('fuse_7', 'fuse', 'far_ne', [-2.2, 0.42, 1.8], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
+    addPickup('fuse_8', 'fuse', 'far_s', [-2.2, 0.42, 1.8], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
 
-    // CH.2 — MISSING IN THE DARK: 7 FALLEN SQUAD DOG TAGS
+    // CH.2 — MISSING IN THE DARK: 12 FALLEN SQUAD DOG TAGS
     addPickup('tag_1', 'dogtag', 'cottage', [-2.0, 0.35, 1.8], { label: 'ALPHA-1 DOG TAG', missionOnly: 'lost_squad' });
     addPickup('tag_2', 'dogtag', 'millers', [-2.2, 0.35, -1.6], { label: 'ALPHA-2 DOG TAG', missionOnly: 'lost_squad' });
     addPickup('tag_3', 'dogtag', 'store', [-2.2, 0.35, 1.8], { label: 'ALPHA-3 DOG TAG', missionOnly: 'lost_squad' });
@@ -2782,8 +2980,13 @@ export class BlackoutVillage {
     addPickup('tag_5', 'dogtag', 'chapel', [2.4, 0.35, -2.5], { label: 'ALPHA-5 DOG TAG', missionOnly: 'lost_squad' });
     addPickup('tag_6', 'dogtag', 'diner', [2.0, 0.35, 1.8], { label: 'ALPHA-6 DOG TAG', missionOnly: 'lost_squad' });
     addPickup('tag_7', 'dogtag', 'funeralhome', [-2.2, 0.35, 1.8], { label: 'ALPHA-7 DOG TAG', missionOnly: 'lost_squad' });
+    addPickup('tag_8', 'dogtag', 'far_nw', [2.2, 0.35, 1.8], { label: 'BRAVO-1 DOG TAG', missionOnly: 'lost_squad' });
+    addPickup('tag_9', 'dogtag', 'far_n', [2.2, 0.35, 1.8], { label: 'BRAVO-2 DOG TAG', missionOnly: 'lost_squad' });
+    addPickup('tag_10', 'dogtag', 'far_ne', [-2.2, 0.35, 1.8], { label: 'BRAVO-3 DOG TAG', missionOnly: 'lost_squad' });
+    addPickup('tag_11', 'dogtag', 'far_se', [-2.2, 0.35, -1.8], { label: 'BRAVO-4 DOG TAG', missionOnly: 'lost_squad' });
+    addPickup('tag_12', 'dogtag', 'far_sw', [2.2, 0.35, -1.8], { label: 'BRAVO-5 DOG TAG', missionOnly: 'lost_squad' });
 
-    // CH.3 — BLOOD RITUAL: 7 CURSED RELICS
+    // CH.3 — BLOOD RITUAL: 12 CURSED RELICS
     addPickup('relic_1', 'relic', 'cottage', [-1.8, 0.42, 1.6], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
     addPickup('relic_2', 'relic', 'redshack', [1.8, 0.42, -1.6], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
     addPickup('relic_3', 'relic', 'cabin', [-1.8, 0.42, 1.4], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
@@ -2791,9 +2994,16 @@ export class BlackoutVillage {
     addPickup('relic_5', 'relic', 'chapel', [2.4, 0.42, 2.2], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
     addPickup('relic_6', 'relic', 'hardware', [-2.2, 0.42, -1.8], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
     addPickup('relic_7', 'relic', 'lumbermill', [-2.4, 0.42, 2.0], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
+    addPickup('relic_8', 'relic', 'far_n', [2.2, 0.42, 1.8], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
+    addPickup('relic_9', 'relic', 'far_e', [-2.2, 0.42, -1.8], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
+    addPickup('relic_10', 'relic', 'far_se', [-2.2, 0.42, -1.8], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
+    addPickup('relic_11', 'relic', 'far_s', [-2.2, 0.42, 1.8], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
+    addPickup('relic_12', 'relic', 'far_w', [2.2, 0.42, -1.8], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
 
-    // CH.4 — SIGNAL UPLOAD: BLACK-BOX FLIGHT RECORDER (Deep in far outer North sector!)
-    addPickup('blackbox_1', 'blackbox', 'lumbermill', [-2.4, 0.36, -1.8], { label: 'ENCRYPTED BLACK-BOX', missionOnly: 'black_box' });
+    // CH.4 — SIGNAL UPLOAD: 3 ENCRYPTED BLACK-BOX DRIVES (Deep across Far-Outer corners!)
+    addPickup('blackbox_1', 'blackbox', 'far_nw', [2.2, 0.36, 1.8], { label: 'BLACK-BOX DRIVE #1', missionOnly: 'black_box' });
+    addPickup('blackbox_2', 'blackbox', 'far_ne', [-2.2, 0.36, 1.8], { label: 'BLACK-BOX DRIVE #2', missionOnly: 'black_box' });
+    addPickup('blackbox_3', 'blackbox', 'far_se', [-2.2, 0.36, -1.8], { label: 'BLACK-BOX DRIVE #3', missionOnly: 'black_box' });
   }
 
   _buildDarkRain() {
@@ -3254,7 +3464,7 @@ export class BlackoutVillage {
     return null;
   }
 
-  findPath(sx, sz, gx, gz, maxExpanded = 1800) {
+  findPath(sx, sz, gx, gz, maxExpanded = 2800) {
     const n = this._nav;
     if (!n) return null;
 
