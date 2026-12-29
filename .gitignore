@@ -1,0 +1,7 @@
+node_modules/
+android/build/
+ios/build/
+dist/
+*.keystore
+*.jks
+.DS_Store

@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#05070a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Blackout: Oakhaven" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <title>BLACKOUT: OAKHAVEN — Online Horror FPS</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Horror Post-FX Vignette, Film Grain & Blood Damage Overlay -->
+  <div id="fx-vignette" class="fx-layer"></div>
+  <div id="fx-blood" class="fx-layer"></div>
+  <div id="fx-infection" class="fx-layer"></div>
+  <div id="fx-scope" class="fx-layer hidden">
+    <div class="scope-ring">
+      <div class="scope-h"></div>
+      <div class="scope-v"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 1. CINEMATIC INTRO OVERLAY                                            -->
+  <!-- ===================================================================== -->
+  <section id="screen-intro" class="screen active">
+    <div class="intro-content">
+      <div class="intro-meta">SIGNAL INTERCEPT // 02:14 AM // SECTOR 4 — OAKHAVEN VILLAGE</div>
+      <h1 class="intro-title">BLACKOUT<span>: OAKHAVEN</span></h1>
+      <p id="intro-caption" class="intro-caption">
+        Power grid collapsed across the valley. Most houses are completely dark.
+      </p>
+      <div class="intro-actions">
+        <button id="btn-intro-continue" class="btn btn-danger btn-lg">ENTER BLACKOUT</button>
+      </div>
+      <div class="intro-hint">Tap anywhere to initialize audio &amp; continue</div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 2. MAIN MENU, ONLINE MULTIPLAYER HUB & DEDICATED ROOM LOBBY           -->
+  <!-- ===================================================================== -->
+  <section id="screen-menu" class="screen hidden">
+    <div class="menu-shell">
+      <header class="menu-header">
+        <div class="brand-wrap">
+          <h2 class="brand-title">BLACKOUT<span>: OAKHAVEN</span></h2>
+          <div class="brand-sub">4-PLAYER ONLINE &amp; OFFLINE HORROR FPS</div>
+        </div>
+        <div class="header-right">
+          <button id="menu-callsign-badge" type="button" class="badge-pill badge-btn" title="Change Name in Settings">OP-101</button>
+          <button id="btn-open-friends" type="button" class="btn btn-outline btn-friends">
+            👥 FRIENDS <span id="friends-badge" class="friends-badge hidden">0</span>
+          </button>
+          <button id="btn-open-hud-editor" type="button" class="btn btn-outline">🎮 BUTTONS</button>
+          <button id="btn-open-settings" class="btn btn-ghost">⚙ SETTINGS</button>
+        </div>
+      </header>
+
+      <!-- VIEW 1: CLEAN UNCLUTTERED MAIN MENU -->
+      <div id="view-solo" class="menu-grid menu-home-grid">
+        <!-- Left Slot: Clean 2-Tab Match Setup Panel (shared with Online Room Lobby!) -->
+        <div id="solo-settings-slot" class="slot-col">
+          <div id="panel-match-settings" class="panel match-setup-panel">
+            <div id="room-host-banner" class="host-banner hidden">👑 YOU ARE HOST — YOU CONTROL MATCH SETTINGS</div>
+            <div class="setup-tabs" role="tablist">
+              <button type="button" class="setup-tab active" data-setup-tab="map">🗺 MAP &amp; MODE</button>
+              <button type="button" class="setup-tab" data-setup-tab="mission">📋 MISSION</button>
+            </div>
+
+            <div id="setup-pane-map" class="setup-pane active">
+              <div class="panel-title">MAP</div>
+              <div id="map-selector" class="map-selector"></div>
+              <div id="map-desc" class="map-desc"></div>
+              <div class="panel-title" style="margin-top:4px;">DIFFICULTY</div>
+              <div id="diff-selector" class="diff-selector"></div>
+              <div id="diff-desc" class="diff-desc"></div>
+            </div>
+
+            <div id="setup-pane-mission" class="setup-pane">
+              <div class="panel-title">CHOOSE MISSION</div>
+              <div id="mission-list" class="mission-list"></div>
+              <div class="mission-brief">
+                <div id="mission-desc">Search dark houses for guns &amp; fuse cells.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Panel: Clean Play Hub (Play Solo, Online Multiplayer & Quick Squad Toggle) -->
+        <div class="panel solo-right-panel">
+          <div class="home-summary-card">
+            <div class="home-summary-label">SELECTED MISSION</div>
+            <div id="home-summary-title" class="home-summary-title">OAKHAVEN TOWN • NORMAL</div>
+            <div id="home-summary-sub" class="home-summary-sub">CH.1 — BLACKOUT PROTOCOL</div>
+          </div>
+
+          <button id="btn-deploy" class="btn btn-danger btn-lg btn-block home-play-btn">
+            <span class="play-btn-main">▶ PLAY SOLO</span>
+            <span class="play-btn-sub">Instant Match • Works 100% Offline</span>
+          </button>
+
+          <button id="btn-open-multiplayer" type="button" class="mp-hero-btn">
+            <div class="mp-hero-left">
+              <div class="mp-hero-title">🌍 ONLINE MULTIPLAYER</div>
+              <div class="mp-hero-sub">Create Room • Server Browser • Direct Low-Ping P2P</div>
+            </div>
+            <div class="mp-hero-right">
+              <span id="mp-btn-meta" class="mp-meta-pill">SCANNING...</span>
+              <span class="mp-hero-arrow">›</span>
+            </div>
+          </button>
+
+          <div class="home-bottom-box">
+            <div class="toggles-row">
+              <label class="toggle-chip">
+                <input type="checkbox" id="chk-ai-fill-solo" checked />
+                <span>AI Squad Teammates</span>
+              </label>
+              <span class="offline-ready-pill">OFFLINE READY</span>
+            </div>
+            <div id="solo-roster" class="squad-roster squad-compact"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2: DEDICATED ONLINE MULTIPLAYER HUB (SERVER BROWSER / CREATE / JOIN) -->
+      <div id="view-multiplayer" class="mp-view hidden">
+        <div class="subview-bar">
+          <button id="btn-mp-back" type="button" class="btn btn-xs btn-outline">← BACK TO MENU</button>
+          <span class="subview-title">🌍 ONLINE MULTIPLAYER</span>
+          <span id="mp-ping-pill" class="ping-pill">PING --ms</span>
+        </div>
+
+        <div class="menu-grid">
+          <!-- Left: Quick Match, Create Server & Join by Code -->
+          <div class="panel">
+            <div class="panel-title">CREATE OR JOIN A SERVER</div>
+
+            <div class="public-top-row">
+              <button id="btn-quick-match" type="button" class="btn btn-primary btn-quick">⚡ QUICK MATCH</button>
+              <label class="toggle-chip">
+                <input type="checkbox" id="chk-public-room" checked />
+                <span>Public Room</span>
+              </label>
+            </div>
+
+            <div class="online-row">
+              <div class="input-group">
+                <label for="input-room-code">SERVER / ROOM CODE</label>
+                <input id="input-room-code" type="text" maxlength="8" placeholder="Auto or custom (e.g. OAK7)" autocomplete="off" />
+              </div>
+              <button id="btn-create-room" type="button" class="btn btn-primary">+ CREATE SERVER</button>
+              <button id="btn-join-room" type="button" class="btn btn-outline">JOIN</button>
+            </div>
+
+            <div class="mp-hint-box">
+              <b>⚡ Low-Ping Direct P2P</b> automatically upgrades in-room gameplay to direct UDP peer-to-peer with fast global relay fallback. Only the <b>Host</b> controls match settings.
+            </div>
+
+            <div class="toggles-row" style="margin-top:auto;">
+              <button id="btn-toggle-lan" type="button" class="btn btn-xs btn-ghost">LAN / Custom Server ▾</button>
+            </div>
+            <div id="lan-box" class="lan-box hidden">
+              <input id="input-custom-server" type="text" placeholder="Optional ws://192.168.1.10:8080 (leave empty for Online)" />
+            </div>
+          </div>
+
+          <!-- Right: Live Worldwide Public Server List -->
+          <div class="panel">
+            <div class="pub-header" style="padding-bottom:4px;border-bottom:1px solid rgba(255,255,255,0.08);">
+              <span id="pub-list-title">WORLDWIDE SERVER LIST</span>
+              <div class="pub-header-right">
+                <span id="pub-room-count" class="pub-count">Scanning...</span>
+                <button id="btn-refresh-rooms" type="button" class="pub-refresh-btn" title="Refresh Server List">↻</button>
+              </div>
+            </div>
+            <div id="public-rooms-list" class="public-rooms-list mp-rooms-tall">
+              <div class="pub-empty">No open servers yet — tap + Create Server or Quick Match to host!</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 3: DEDICATED ONLINE ROOM LOBBY (ENTERED ON CREATE / JOIN / INVITE) -->
+      <div id="view-room" class="mp-view hidden">
+        <div class="subview-bar room-bar">
+          <button id="btn-disconnect-room" type="button" class="btn btn-xs btn-outline">← LEAVE ROOM</button>
+          <div class="room-bar-center">
+            <span id="room-code-title" class="room-code-badge">ROOM ----</span>
+            <button id="btn-copy-room-code" type="button" class="btn btn-xs btn-ghost">COPY CODE</button>
+            <span id="room-vis-pill" class="pub-tag mine">PUBLIC</span>
+            <span id="room-ping-pill" class="ping-pill">PING --ms</span>
+          </div>
+          <button id="btn-room-invite" type="button" class="btn btn-xs btn-primary">📩 INVITE FRIENDS</button>
+        </div>
+
+        <div class="menu-grid">
+          <!-- Left Slot: Shared Match Settings Panel moved here (Host editable, Guest strictly locked!) -->
+          <div id="room-settings-slot" class="slot-col"></div>
+
+          <!-- Right Panel: Room Status, 4-Player Squad Roster, Host-Only AI Toggle & Start Match -->
+          <div class="panel">
+            <div class="panel-title">ROOM SQUAD ROSTER (1–4 PLAYERS)</div>
+
+            <div class="online-status-bar">
+              <span id="lobby-status-dot" class="dot offline"></span>
+              <span id="lobby-status-text">Connecting to room...</span>
+            </div>
+
+            <div class="squad-roster" id="lobby-roster"></div>
+
+            <div class="toggles-row">
+              <label id="room-ai-label" class="toggle-chip">
+                <input type="checkbox" id="chk-ai-fill" checked />
+                <span>AI Squad (Visible Flashlights)</span>
+              </label>
+              <span id="room-role-pill" class="room-role-pill host">👑 HOST</span>
+            </div>
+
+            <div class="deploy-row" style="margin-top:auto;">
+              <button id="btn-room-deploy" type="button" class="btn btn-danger btn-lg btn-block">START MATCH</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 3. SETTINGS & GRAPHICS OPTIMIZER MODAL                                -->
+  <!-- ===================================================================== -->
+  <section id="screen-settings" class="screen modal hidden">
+    <div class="settings-shell">
+      <div class="settings-header">
+        <div>
+          <h3>SETTINGS &amp; FPS OPTIMIZER</h3>
+          <div class="sub">Tune graphics, shadows, resolution &amp; controls for smooth mobile FPS</div>
+        </div>
+        <button id="btn-close-settings" class="btn btn-primary">SAVE &amp; CLOSE</button>
+      </div>
+
+      <div class="settings-tabs">
+        <button class="tab-btn active" data-tab="tab-profile">PROFILE / NAME</button>
+        <button class="tab-btn" data-tab="tab-graphics">GRAPHICS &amp; FPS</button>
+        <button class="tab-btn" data-tab="tab-controls">CONTROLS</button>
+        <button class="tab-btn" data-tab="tab-gyro">GYROSCOPE</button>
+        <button class="tab-btn" data-tab="tab-crosshair">CROSSHAIR</button>
+        <button class="tab-btn" data-tab="tab-audio">AUDIO</button>
+      </div>
+
+      <div class="settings-body">
+        <!-- PROFILE & CHANGE NAME TAB -->
+        <div id="tab-profile" class="tab-pane active">
+          <div class="settings-grid">
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Change Player Name</div>
+                <div class="s-desc">Shown in Lobby, Server List, Friend List &amp; above your character (works offline &amp; online)</div>
+              </div>
+              <div class="profile-inline">
+                <input type="text" id="set-player-name" maxlength="14" class="text-input-sm" placeholder="Enter your name" autocomplete="off" />
+                <button type="button" id="btn-apply-name" class="btn btn-xs btn-primary">APPLY</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Your Friend ID</div>
+                <div class="s-desc">Share this permanent code so friends can add &amp; invite you</div>
+              </div>
+              <div class="profile-inline">
+                <span id="profile-friend-id" class="friend-id-pill">BO-00000</span>
+                <button type="button" id="btn-copy-profile-id" class="btn btn-xs btn-outline">COPY ID</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Skip Intro Next Launch</div>
+                <div class="s-desc">Go straight to the Main Menu on app open</div>
+              </div>
+              <input type="checkbox" id="set-skip-intro" />
+            </div>
+          </div>
+          <div id="profile-save-msg" class="profile-save-msg"></div>
+        </div>
+
+        <!-- GRAPHICS TAB -->
+        <div id="tab-graphics" class="tab-pane">
+          <div class="preset-bar">
+            <span class="label">QUICK PRESET</span>
+            <div class="preset-btns" id="preset-btns">
+              <button data-preset="ultra_low" class="btn btn-xs">ULTRA LOW</button>
+              <button data-preset="low" class="btn btn-xs">LOW</button>
+              <button data-preset="medium" class="btn btn-xs">MEDIUM</button>
+              <button data-preset="high" class="btn btn-xs">HIGH</button>
+              <button data-preset="ultra" class="btn btn-xs">ULTRA</button>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Auto-Optimize FPS</div>
+                <div class="s-desc">Automatically lowers resolution if FPS drops below target</div>
+              </div>
+              <input type="checkbox" id="set-auto-fps" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Resolution Scale (<span id="val-res">80%</span>)</div>
+                <div class="s-desc">Biggest mobile GPU performance boost</div>
+              </div>
+              <input type="range" id="set-res" min="50" max="100" step="5" value="80" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Target FPS Cap</div>
+                <div class="s-desc">Balance smoothness and battery temperature</div>
+              </div>
+              <select id="set-target-fps">
+                <option value="30">30 FPS (Battery)</option>
+                <option value="45">45 FPS</option>
+                <option value="60">60 FPS (Smooth)</option>
+                <option value="120">120 FPS (Unlocked)</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Dynamic Flashlight Shadows</div>
+                <div class="s-desc">Real-time shadow casting from your flashlight</div>
+              </div>
+              <select id="set-shadows">
+                <option value="off">Off (Max FPS)</option>
+                <option value="low">Low (256px)</option>
+                <option value="medium">Medium (512px)</option>
+                <option value="high">High (1024px)</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Other Players' Flashlights</div>
+                <div class="s-desc">See teammates' beams &amp; dynamic SpotLights</div>
+              </div>
+              <select id="set-remote-lights">
+                <option value="full">Full Dynamic Lights + Beams</option>
+                <option value="beams">Volumetric Beams Only (FPS Boost)</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Volumetric Light Beams</div>
+                <div class="s-desc">Visible fog cones on other players' flashlights</div>
+              </div>
+              <input type="checkbox" id="set-volumetric" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Night Rain Intensity</div>
+                <div class="s-desc">Dark atmospheric rain streaks (no floating dust)</div>
+              </div>
+              <select id="set-particles">
+                <option value="off">Off</option>
+                <option value="minimal">Light Rain</option>
+                <option value="standard">Medium Rain</option>
+                <option value="rich">Heavy Storm</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">View Distance (<span id="val-draw">85m</span>)</div>
+                <div class="s-desc">Shorter distance improves FPS &amp; thickens horror fog</div>
+              </div>
+              <input type="range" id="set-draw" min="45" max="125" step="5" value="85" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Horror Vignette &amp; Grain</div>
+                <div class="s-desc">Dark atmospheric screen border</div>
+              </div>
+              <input type="checkbox" id="set-postfx" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Show FPS &amp; Ping Counter</div>
+                <div class="s-desc">Display real-time frame rate and network latency</div>
+              </div>
+              <input type="checkbox" id="set-show-fps" />
+            </div>
+          </div>
+        </div>
+
+        <!-- CONTROLS TAB -->
+        <div id="tab-controls" class="tab-pane">
+          <div class="settings-grid">
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Look Sensitivity (<span id="val-sens">1.0</span>)</div>
+                <div class="s-desc">Touch-drag &amp; mouse aim speed</div>
+              </div>
+              <input type="range" id="set-sens" min="0.4" max="2.4" step="0.1" value="1.0" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">ADS Aim Sensitivity (<span id="val-ads-sens">0.55</span>)</div>
+                <div class="s-desc">Fine aiming sensitivity while scoped/ADS</div>
+              </div>
+              <input type="range" id="set-ads-sens" min="0.2" max="1.2" step="0.05" value="0.55" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Field of View (<span id="val-fov">74°</span>)</div>
+                <div class="s-desc">Wider FOV gives better peripheral awareness</div>
+              </div>
+              <input type="range" id="set-fov" min="60" max="95" step="1" value="74" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Invert Vertical Look</div>
+                <div class="s-desc">Invert Y-axis pitch controls</div>
+              </div>
+              <input type="checkbox" id="set-invert-y" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Show Tactical Mini-Radar</div>
+                <div class="s-desc">Shows village houses, teammates &amp; objectives</div>
+              </div>
+              <input type="checkbox" id="set-radar" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Movement Joystick Mode</div>
+                <div class="s-desc">Floating joystick appears under thumb &amp; follows when moving</div>
+              </div>
+              <select id="set-joystick-mode">
+                <option value="floating">Floating &amp; Follow (Recommended)</option>
+                <option value="fixed">Fixed Position</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Customize Touch Buttons &amp; Size</div>
+                <div class="s-desc">Drag buttons anywhere &amp; resize each control individually</div>
+              </div>
+              <button type="button" id="btn-settings-hud-editor" class="btn btn-primary btn-xs">🎮 CUSTOMIZE</button>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Recoil Vibration (Android / iOS)</div>
+                <div class="s-desc">Tactile haptic feedback when firing weapons</div>
+              </div>
+              <input type="checkbox" id="set-haptics" />
+            </div>
+          </div>
+        </div>
+
+        <!-- DEDICATED GYROSCOPE TAB -->
+        <div id="tab-gyro" class="tab-pane">
+          <div class="settings-grid">
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Gyroscope Aiming Mode</div>
+                <div class="s-desc" id="gyro-sensor-status">Hardware Gyroscope Ready — Tilt phone to aim</div>
+              </div>
+              <select id="set-gyro-mode">
+                <option value="off">Off</option>
+                <option value="always">Always On</option>
+                <option value="ads">ADS / Scope Only</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Horizontal (Yaw) Sensitivity (<span id="val-gyro-sens-x">1.2</span>)</div>
+                <div class="s-desc">Left / right phone turn speed</div>
+              </div>
+              <input type="range" id="set-gyro-sens-x" min="0.2" max="3.5" step="0.1" value="1.2" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Vertical (Pitch) Sensitivity (<span id="val-gyro-sens-y">1.0</span>)</div>
+                <div class="s-desc">Up / down phone tilt speed</div>
+              </div>
+              <input type="range" id="set-gyro-sens-y" min="0.2" max="3.5" step="0.1" value="1.0" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">ADS / Scope Gyro Sensitivity (<span id="val-gyro-ads">0.75</span>)</div>
+                <div class="s-desc">Fine headshot tilt control while aiming</div>
+              </div>
+              <input type="range" id="set-gyro-ads" min="0.2" max="2.5" step="0.05" value="0.75" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Gyro Smoothness (<span id="val-gyro-smooth">30%</span>)</div>
+                <div class="s-desc">Filters hand tremor for steadier aiming</div>
+              </div>
+              <input type="range" id="set-gyro-smooth" min="0" max="100" step="5" value="30" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Invert Horizontal Gyro (X)</div>
+                <div class="s-desc">Reverse left / right tilt direction</div>
+              </div>
+              <input type="checkbox" id="set-gyro-invert-x" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Invert Vertical Gyro (Y)</div>
+                <div class="s-desc">Reverse up / down tilt direction</div>
+              </div>
+              <input type="checkbox" id="set-gyro-invert-y" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Gyro Calibration</div>
+                <div class="s-desc">Zero drift &amp; reset sensor accumulator</div>
+              </div>
+              <button id="btn-gyro-recal" class="btn btn-xs">RECALIBRATE</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CROSSHAIR TAB -->
+        <div id="tab-crosshair" class="tab-pane">
+          <div class="ch-preview-wrap">
+            <div class="ch-preview-label">LIVE CROSSHAIR PREVIEW</div>
+            <div id="ch-preview-box" class="ch-preview-box">
+              <div id="ch-preview" class="ch-widget">
+                <span class="ch-ring"></span>
+                <span class="ch-line ch-top"></span>
+                <span class="ch-line ch-bottom"></span>
+                <span class="ch-line ch-left"></span>
+                <span class="ch-line ch-right"></span>
+                <span class="ch-dot"></span>
+              </div>
+            </div>
+            <button id="btn-ch-reset" class="btn btn-xs btn-ghost">RESET DEFAULT</button>
+          </div>
+
+          <div class="settings-grid">
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Show Crosshair</div>
+                <div class="s-desc">Toggle center reticle during hipfire &amp; ADS</div>
+              </div>
+              <input type="checkbox" id="set-ch-enabled" checked />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Crosshair Style</div>
+                <div class="s-desc">Choose reticle shape</div>
+              </div>
+              <select id="set-ch-style">
+                <option value="cross" selected>Cross + Dot</option>
+                <option value="classic">Classic 4-Line</option>
+                <option value="tshape">T-Crosshair</option>
+                <option value="dot">Center Dot Only</option>
+                <option value="circle">Tactical Circle</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Crosshair Color</div>
+                <div class="s-desc">High-contrast color for blackout alleys</div>
+              </div>
+              <div id="ch-color-swatches" class="ch-swatches">
+                <button type="button" class="ch-swatch active" data-color="#e8f1fa" style="background:#e8f1fa" title="White"></button>
+                <button type="button" class="ch-swatch" data-color="#3dff7a" style="background:#3dff7a" title="Neon Green"></button>
+                <button type="button" class="ch-swatch" data-color="#ff3b30" style="background:#ff3b30" title="Crimson"></button>
+                <button type="button" class="ch-swatch" data-color="#38d9ff" style="background:#38d9ff" title="Cyan"></button>
+                <button type="button" class="ch-swatch" data-color="#ffd24d" style="background:#ffd24d" title="Amber"></button>
+                <button type="button" class="ch-swatch" data-color="#ff4fd8" style="background:#ff4fd8" title="Magenta"></button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Line Length (<span id="val-ch-size">8px</span>)</div>
+                <div class="s-desc">Length of crosshair arms / circle radius</div>
+              </div>
+              <input type="range" id="set-ch-size" min="4" max="20" step="1" value="8" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Line Thickness (<span id="val-ch-thick">2px</span>)</div>
+                <div class="s-desc">Stroke width of reticle lines</div>
+              </div>
+              <input type="range" id="set-ch-thick" min="1" max="5" step="1" value="2" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Center Gap (<span id="val-ch-gap">5px</span>)</div>
+                <div class="s-desc">Spacing around center point</div>
+              </div>
+              <input type="range" id="set-ch-gap" min="0" max="14" step="1" value="5" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Opacity (<span id="val-ch-opacity">90%</span>)</div>
+                <div class="s-desc">Reticle visibility brightness</div>
+              </div>
+              <input type="range" id="set-ch-opacity" min="20" max="100" step="5" value="90" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Center Dot</div>
+                <div class="s-desc">Pinpoint headshot dot in middle</div>
+              </div>
+              <input type="checkbox" id="set-ch-dot" checked />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Dynamic Spread</div>
+                <div class="s-desc">Expand crosshair when moving or firing</div>
+              </div>
+              <input type="checkbox" id="set-ch-dynamic" checked />
+            </div>
+          </div>
+        </div>
+
+        <!-- AUDIO TAB -->
+        <div id="tab-audio" class="tab-pane">
+          <div class="settings-grid">
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Master Volume (<span id="val-vol-master">80%</span>)</div>
+              </div>
+              <input type="range" id="set-vol-master" min="0" max="100" step="5" value="80" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Weapons &amp; SFX (<span id="val-vol-sfx">90%</span>)</div>
+              </div>
+              <input type="range" id="set-vol-sfx" min="0" max="100" step="5" value="90" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Horror Ambience (<span id="val-vol-amb">75%</span>)</div>
+              </div>
+              <input type="range" id="set-vol-amb" min="0" max="100" step="5" value="75" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 4. IN-GAME MOBILE FPS HUD                                             -->
+  <!-- ===================================================================== -->
+  <section id="hud" class="hud hidden">
+    <!-- Fullscreen Touch Look Capture Surface (under buttons) -->
+    <div id="touch-look-zone"></div>
+    <!-- Left-Side Floating Movement Joystick Capture Surface -->
+    <div id="touch-move-zone"></div>
+
+    <!-- Center Crosshair & Hitmarker -->
+    <div id="crosshair" class="ch-widget">
+      <span class="ch-ring"></span>
+      <span class="ch-line ch-top"></span>
+      <span class="ch-line ch-bottom"></span>
+      <span class="ch-line ch-left"></span>
+      <span class="ch-line ch-right"></span>
+      <span class="ch-dot"></span>
+    </div>
+    <div id="hitmarker"></div>
+
+    <!-- Top HUD Strip -->
+    <div class="hud-top">
+      <div class="hud-top-left">
+        <div id="hud-perf" class="perf-badge">60 FPS • OFFLINE</div>
+        <div id="hud-location" class="loc-badge">OAKHAVEN STREETS — BLACKOUT</div>
+        <div id="hud-squad-list" class="hud-squad-list"></div>
+      </div>
+
+      <div class="hud-top-center">
+        <div id="hud-mission-title" class="mission-pill">FIND 3 FUSE CELLS IN DARK HOUSES</div>
+        <div id="hud-mission-sub" class="mission-sub">Fuses: 0/3 • Search dark houses for guns</div>
+      </div>
+
+      <div class="hud-top-right">
+        <canvas id="radar-canvas" width="110" height="110"></canvas>
+        <div class="hud-top-btns">
+          <button id="btn-hud-comms" class="hud-icon-btn" title="Quick Radio">📻</button>
+          <button id="btn-hud-pause" class="hud-icon-btn" title="Pause / Settings">⚙</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Notification & Radio Feed -->
+    <div id="hud-feed" class="hud-feed"></div>
+
+    <!-- Quick Comms Drawer -->
+    <div id="comms-drawer" class="comms-drawer hidden"></div>
+
+    <!-- Dynamic Interact / Gun Pickup Button -->
+    <button id="btn-interact" class="interact-btn hidden">
+      <span class="interact-tag">PICK UP</span>
+      <span id="interact-label">M870 PUMP SHOTGUN</span>
+    </button>
+
+    <!-- Reloading Progress Pill -->
+    <div id="reload-pill" class="reload-pill hidden">RELOADING...</div>
+
+    <!-- Left Touch Controls: Sprint Lock + Virtual Thumbstick + Heal/Crouch -->
+    <div class="hud-left-controls">
+      <div class="joy-col">
+        <button id="btn-sprint" class="ctrl-sm ctrl-sprint">SPRINT</button>
+        <div id="joy-slot" class="joy-slot">
+          <div id="joystick-base" class="joystick-base">
+            <div id="joystick-knob" class="joystick-knob"></div>
+          </div>
+        </div>
+      </div>
+      <div class="left-sub-btns">
+        <button id="btn-heal" class="ctrl-heal" title="Bandage / Phalanx Pills (H)">🩹 BANDAGE (2)</button>
+        <button id="btn-crouch" class="ctrl-sm">CROUCH</button>
+      </div>
+    </div>
+
+    <!-- Right Touch Controls: Ergonomic Mobile FPS Thumb-Arc around FIRE -->
+    <div class="hud-right-controls">
+      <button id="btn-flashlight" class="ctrl-circle btn-pos-fl active" title="Flashlight">🔦<span>ON</span></button>
+      <button id="btn-reload" class="ctrl-circle btn-pos-rld" title="Reload">↻<span>RLD</span></button>
+      <button id="btn-ads" class="ctrl-circle btn-pos-ads" title="Aim Down Sights">🎯<span>AIM</span></button>
+      <button id="btn-shove" class="ctrl-circle ctrl-shove btn-pos-shove" title="Shove Zombies Back (Q)">🤚<span>SHOVE</span></button>
+      <button id="btn-jump" class="ctrl-circle ctrl-jump btn-pos-jump" title="Jump (Space)">⬆<span>JUMP</span></button>
+      <button id="btn-knife" class="ctrl-circle ctrl-knife btn-pos-knife" title="Combat Knife (V)">🔪<span>KNIFE</span></button>
+      <button id="btn-fire" class="ctrl-fire btn-pos-fire">FIRE</button>
+    </div>
+
+    <!-- Bottom Status: Health, Weapon Slots & Ammo -->
+    <div class="hud-bottom">
+      <div class="vitals-box">
+        <div class="status-badges">
+          <span id="status-bleed" class="status-pill bleed hidden">BLEEDING</span>
+          <span id="status-infect" class="status-pill infect hidden">INFECTED</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-lbl">HP</span>
+          <div class="bar-track"><div id="bar-hp" class="bar-fill hp" style="width:100%"></div></div>
+          <span id="val-hp" class="bar-num">100</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-lbl">ST</span>
+          <div class="bar-track"><div id="bar-stamina" class="bar-fill st" style="width:100%"></div></div>
+        </div>
+      </div>
+
+      <div id="weapon-strip" class="weapon-strip"></div>
+
+      <div class="ammo-box">
+        <div id="hud-weapon-name" class="wpn-name">M9 TACTICAL 9MM</div>
+        <div class="ammo-nums">
+          <span id="hud-ammo-mag">15</span>
+          <span class="ammo-sep">/</span>
+          <span id="hud-ammo-res">45</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive HUD Button Customizer Overlay (Drag & Resize Every Button!) -->
+    <div id="hud-editor-bar" class="hud-editor-bar hidden">
+      <div class="hud-ed-row">
+        <span class="hud-ed-badge">🎮 EDIT: <strong id="hud-ed-selected">TAP A BUTTON</strong></span>
+        <label class="hud-ed-ctrl">
+          <span>SIZE <b id="hud-ed-size-val">100%</b></span>
+          <input type="range" id="hud-ed-size" min="60" max="160" step="5" value="100" />
+        </label>
+        <label class="hud-ed-ctrl">
+          <span>ALPHA <b id="hud-ed-alpha-val">100%</b></span>
+          <input type="range" id="hud-ed-alpha" min="35" max="100" step="5" value="100" />
+        </label>
+        <div class="hud-ed-actions">
+          <button type="button" id="btn-hud-ed-reset-one" class="btn btn-xs btn-outline">↺ ONE</button>
+          <button type="button" id="btn-hud-ed-reset-all" class="btn btn-xs btn-ghost">RESET ALL</button>
+          <button type="button" id="btn-hud-ed-save" class="btn btn-xs btn-primary">✔ SAVE</button>
+        </div>
+      </div>
+      <div class="hud-ed-hint">Drag any button to move it • Tap a button to resize or change opacity</div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 5. PAUSE / VICTORY / GAME OVER MODAL                                  -->
+  <!-- ===================================================================== -->
+  <section id="screen-pause" class="screen modal hidden">
+    <div class="pause-card">
+      <h3 id="pause-title">MISSION PAUSED</h3>
+      <p id="pause-subtitle" class="sub">Oakhaven Village — Blackout Sector</p>
+      <div class="pause-stats" id="pause-stats"></div>
+      <div class="pause-actions">
+        <button id="btn-resume" class="btn btn-primary btn-block">RESUME MISSION</button>
+        <button id="btn-pause-hud-editor" class="btn btn-outline btn-block">🎮 CUSTOMIZE BUTTONS &amp; SIZE</button>
+        <button id="btn-pause-friends" class="btn btn-outline btn-block">👥 FRIENDS &amp; INVITE</button>
+        <button id="btn-pause-settings" class="btn btn-outline btn-block">⚙ GRAPHICS &amp; FPS SETTINGS</button>
+        <button id="btn-restart" class="btn btn-outline btn-block">RESTART MISSION</button>
+        <button id="btn-exit-menu" class="btn btn-danger btn-block">RETURN TO LOBBY</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 6. FRIENDS LIST, ADD FRIEND & INVITE MODAL                            -->
+  <!-- ===================================================================== -->
+  <section id="screen-friends" class="screen modal hidden">
+    <div class="friends-shell">
+      <div class="settings-header">
+        <div>
+          <h3>👥 FRIENDS &amp; SQUAD INVITES</h3>
+          <div class="sub">
+            Your ID: <strong id="friends-my-id" class="friend-id-inline">BO-00000</strong>
+            <button type="button" id="btn-copy-friends-id" class="btn btn-xs btn-outline" style="margin-left:6px;">COPY ID</button>
+            <span id="friends-net-pill" class="friends-net-pill">CONNECTING...</span>
+          </div>
+        </div>
+        <button id="btn-close-friends" class="btn btn-primary">CLOSE</button>
+      </div>
+
+      <div class="friends-add-bar">
+        <input type="text" id="input-add-friend" maxlength="16" placeholder="Enter Friend ID (e.g. BO-7K4M9) or Online Name" autocomplete="off" />
+        <button type="button" id="btn-add-friend" class="btn btn-primary">+ ADD FRIEND</button>
+      </div>
+      <div id="friend-action-msg" class="friend-action-msg"></div>
+
+      <div class="friends-body">
+        <!-- Pending Incoming Room Invites & Friend Requests -->
+        <div id="friends-pending-box" class="friends-section hidden">
+          <div class="friends-sec-title">INCOMING INVITES &amp; REQUESTS</div>
+          <div id="friends-pending-list" class="friends-list"></div>
+        </div>
+
+        <!-- Saved Friend List (persisted offline & live online) -->
+        <div class="friends-section">
+          <div class="friends-sec-title">
+            <span>FRIEND LIST (<span id="friends-count">0</span>)</span>
+            <button type="button" id="btn-refresh-friends" class="pub-refresh-btn" title="Refresh Friend Status">↻</button>
+          </div>
+          <div id="friends-list" class="friends-list">
+            <div class="pub-empty">No friends added yet — share your Friend ID above or add a friend!</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Floating Live Invite / Friend Request Banner (visible in Lobby & In-Game) -->
+  <div id="invite-toast" class="invite-toast hidden">
+    <div class="invite-toast-text">
+      <div id="invite-toast-title" class="it-title">📩 SQUAD INVITE</div>
+      <div id="invite-toast-sub" class="it-sub">Friend invited you to Room OAK7</div>
+    </div>
+    <div class="invite-toast-actions">
+      <button type="button" id="btn-toast-accept" class="btn btn-xs btn-primary">JOIN</button>
+      <button type="button" id="btn-toast-decline" class="btn btn-xs btn-ghost">DECLINE</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

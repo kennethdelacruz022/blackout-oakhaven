@@ -1,0 +1,3682 @@
+// BLACKOUT: OAKHAVEN — Bigger, Narrow No More Room in Hell Quarantine Town (136m x 136m)
+// Pitch-black blackout atmosphere, ZERO floating white particles, tight quarantine alleys, 17 dark enterable buildings & 8 mission objectives
+
+import * as THREE from './vendor/three.module.min.js';
+
+export class BlackoutVillage {
+  constructor(scene, textures, mapId = 'oakhaven') {
+    this.scene = scene;
+    this.textures = textures;
+    this.mapId = mapId || 'oakhaven';
+    this.root = new THREE.Group();
+    this.scene.add(this.root);
+    this.colliders = [];
+    this.lightBlockers = [];
+    this.shootables = [];
+    this.houses = [];
+    this.houseLights = [];
+    this.virtualLights = [];
+    this.dynamicLightPool = [];
+    this.pickups = [];
+    this.interactables = [];
+    this.emergencyLights = [];
+    this.sparkLight = null;
+    this.sparkTimer = 0;
+    this.lightningLight = null;
+    this.lightningTimer = 18 + Math.random() * 18;
+    this.lightningFlash = 0;
+    this.beaconLight = null;
+    this.beaconBulb = null;
+    this.rainLines = null;
+    this.rainGeo = null;
+    this._customTextures = [];
+    this.nmoGates = {};
+    this.isNmoMap = this.mapId === 'nmo_broadway' || this.mapId === 'nmo_shelter';
+    this.nmoSpawn = this.isNmoMap ? { x: 0, z: 72 } : null;
+    this.worldRadius = this.isNmoMap ? 86 : 94; // 188m x 188m sandbox maps, 88m x 164m linear NMRiH objective maps!
+
+    this._initMaterials();
+    this._buildSkyAndLighting();
+    if (this.mapId === 'nmo_broadway') {
+      this._buildNmoBroadwayMap();
+    } else if (this.mapId === 'nmo_shelter') {
+      this._buildNmoShelterMap();
+    } else if (this.mapId === 'hospital') {
+      this._buildHospitalMap();
+    } else if (this.mapId === 'industrial') {
+      this._buildIndustrialMap();
+    } else if (this.mapId === 'suburbs') {
+      this._buildSuburbsMap();
+    } else if (this.mapId === 'bunker') {
+      this._buildBunkerMap();
+    } else {
+      this._buildTerrainAndAlleys();
+      this._buildNarrowHouses();
+      this._buildSubstationAndTower();
+      this._buildClaustrophobicProps();
+    }
+    this._mergeStaticMeshes();
+    if (this.isNmoMap) {
+      this._buildNmoPickups();
+    } else {
+      this._buildPickups();
+    }
+    this._buildDarkRain();
+    this._buildSpatialGrid();
+    this._buildNavGrid();
+  }
+
+  dispose() {
+    if (this.root) {
+      this.scene.remove(this.root);
+      this.root.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            if (m && m.dispose) m.dispose();
+          }
+        }
+      });
+    }
+    if (this._customTextures) {
+      for (const tx of this._customTextures) {
+        if (tx && tx.dispose) tx.dispose();
+      }
+      this._customTextures.length = 0;
+    }
+  }
+
+  _pbrMat(set, opts = {}) {
+    return new THREE.MeshStandardMaterial({
+      map: set.map,
+      normalMap: set.normalMap || null,
+      normalScale: new THREE.Vector2(opts.ns ?? 1.25, opts.ns ?? 1.25),
+      roughnessMap: set.roughnessMap || null,
+      roughness: opts.roughness ?? 1.0,
+      metalness: opts.metalness ?? 0.05,
+      envMapIntensity: opts.env ?? 0.55
+    });
+  }
+
+  _makeGraffitiTexture(line1, line2 = '') {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 256, 128);
+    // Blood smear backdrop
+    ctx.fillStyle = 'rgba(72, 8, 8, 0.35)';
+    ctx.fillRect(18, 22, 220, 82);
+    ctx.fillStyle = '#8e1412';
+    ctx.font = 'bold 26px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(line1, 128, 58);
+    if (line2) {
+      ctx.font = 'bold 20px monospace';
+      ctx.fillStyle = '#a41d1a';
+      ctx.fillText(line2, 128, 92);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this._customTextures.push(tex);
+    return tex;
+  }
+
+  _initMaterials() {
+    const t = this.textures;
+    this.mats = {
+      ground: this._pbrMat(t.ground, { roughness: 0.98, metalness: 0.0, ns: 1.45, env: 0.03 }),
+      road: this._pbrMat(t.road, { roughness: 0.96, metalness: 0.0, ns: 1.55, env: 0.05 }),
+      woodExt: this._pbrMat(t.woodExt, { roughness: 0.95, metalness: 0.0, ns: 1.45, env: 0.08 }),
+      plaster: this._pbrMat(t.plaster, { roughness: 0.97, metalness: 0.0, ns: 1.4, env: 0.06 }),
+      floor: this._pbrMat(t.floor, { roughness: 0.95, metalness: 0.0, ns: 1.3, env: 0.04 }),
+      roof: this._pbrMat(t.roof, { roughness: 0.88, metalness: 0.35, ns: 1.5, env: 0.14 }),
+      stone: this._pbrMat(t.stone, { roughness: 0.96, metalness: 0.0, ns: 1.55, env: 0.07 }),
+      concrete: this._pbrMat(t.concrete || t.stone, { roughness: 0.95, metalness: 0.0, ns: 1.5, env: 0.07 }),
+      // Realistic matte Hospital & Industrial Dockyard materials (strictly ZERO floor shine!)
+      hospWall: new THREE.MeshStandardMaterial({
+        map: t.plaster.map, normalMap: t.plaster.normalMap, color: 0x7e8a86, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.05
+      }),
+      hospFloor: new THREE.MeshStandardMaterial({
+        map: (t.concrete || t.stone).map, normalMap: (t.concrete || t.stone).normalMap, color: 0x454e4c, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.04
+      }),
+      hospGround: new THREE.MeshStandardMaterial({
+        map: t.road.map, normalMap: t.road.normalMap, color: 0x353b3c, roughness: 0.98, metalness: 0.0, envMapIntensity: 0.03
+      }),
+      dockAsphalt: new THREE.MeshStandardMaterial({
+        map: t.road.map, normalMap: t.road.normalMap, color: 0x2f3438, roughness: 0.97, metalness: 0.0, envMapIntensity: 0.04
+      }),
+      containerRed: new THREE.MeshStandardMaterial({
+        map: t.roof.map, normalMap: t.roof.normalMap, color: 0x5c2620, roughness: 0.88, metalness: 0.34, envMapIntensity: 0.12
+      }),
+      containerBlue: new THREE.MeshStandardMaterial({
+        map: t.roof.map, normalMap: t.roof.normalMap, color: 0x203546, roughness: 0.88, metalness: 0.34, envMapIntensity: 0.12
+      }),
+      containerOlive: new THREE.MeshStandardMaterial({
+        map: t.roof.map, normalMap: t.roof.normalMap, color: 0x2f3b28, roughness: 0.89, metalness: 0.32, envMapIntensity: 0.11
+      }),
+      containerOchre: new THREE.MeshStandardMaterial({
+        map: t.roof.map, normalMap: t.roof.normalMap, color: 0x624d25, roughness: 0.89, metalness: 0.30, envMapIntensity: 0.11
+      }),
+      chainlink: new THREE.MeshStandardMaterial({
+        map: t.chainlink, alphaTest: 0.25, side: THREE.DoubleSide, roughness: 0.65, metalness: 0.55, envMapIntensity: 0.18
+      }),
+      bark: this._pbrMat(t.bark, { roughness: 0.98, metalness: 0.0, ns: 1.55, env: 0.04 }),
+      gunmetal: this._pbrMat(t.gunmetal, { roughness: 0.55, metalness: 0.72, ns: 0.95, envMapIntensity: 0.25 }),
+      darkWood: new THREE.MeshStandardMaterial({
+        map: t.woodExt.map, normalMap: t.woodExt.normalMap, color: 0x5c4a3c, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.06
+      }),
+      metalDark: new THREE.MeshStandardMaterial({
+        map: t.gunmetal.map, normalMap: t.gunmetal.normalMap, color: 0x5a636b, roughness: 0.58, metalness: 0.65, envMapIntensity: 0.22
+      }),
+      rust: new THREE.MeshStandardMaterial({
+        map: t.roof.map, normalMap: t.roof.normalMap, color: 0x7e503a, roughness: 0.90, metalness: 0.32, envMapIntensity: 0.10
+      }),
+      dumpster: new THREE.MeshStandardMaterial({
+        map: t.roof.map, normalMap: t.roof.normalMap, color: 0x26382b, roughness: 0.85, metalness: 0.35, envMapIntensity: 0.12
+      }),
+      sandbag: new THREE.MeshStandardMaterial({
+        map: t.fabric.map, normalMap: t.fabric.normalMap, color: 0x6e624c, roughness: 0.98, metalness: 0.0, envMapIntensity: 0.04
+      }),
+      glassTint: new THREE.MeshStandardMaterial({
+        color: 0x070b0f, roughness: 0.22, metalness: 0.25, envMapIntensity: 0.32
+      }),
+      tireRubber: new THREE.MeshStandardMaterial({
+        map: t.fabric.map, color: 0x16181a, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.04
+      }),
+      foliage: new THREE.MeshStandardMaterial({
+        map: t.foliageCard, alphaTest: 0.34, side: THREE.DoubleSide, roughness: 0.98, metalness: 0.0, envMapIntensity: 0.03
+      }),
+      windowDark: new THREE.MeshStandardMaterial({
+        map: t.windowDark, roughness: 0.24, metalness: 0.22, envMapIntensity: 0.20
+      }),
+      windowWarm: new THREE.MeshStandardMaterial({
+        map: t.windowWarm, emissive: new THREE.Color(0xc47624), emissiveIntensity: 0.82, roughness: 0.25
+      }),
+      windowClinic: new THREE.MeshStandardMaterial({
+        map: t.windowClinic, emissive: new THREE.Color(0x42a878), emissiveIntensity: 0.75, roughness: 0.25
+      }),
+      windowRed: new THREE.MeshStandardMaterial({
+        map: t.windowRed, emissive: new THREE.Color(0xb01c14), emissiveIntensity: 0.85, roughness: 0.25
+      }),
+      sign: new THREE.MeshStandardMaterial({ map: t.sign, normalMap: t.woodExt.normalMap, roughness: 0.94, envMapIntensity: 0.06 }),
+      // Shared vehicle materials (allows static batcher to merge all 7 vehicles into single draw calls!)
+      vehPolice: new THREE.MeshStandardMaterial({ map: t.gunmetal.map, normalMap: t.gunmetal.normalMap, color: 0x161f2b, roughness: 0.44, metalness: 0.55, envMapIntensity: 0.45 }),
+      vehAmb: new THREE.MeshStandardMaterial({ map: t.plaster.map, normalMap: t.plaster.normalMap, color: 0x9ca4a8, roughness: 0.56, metalness: 0.18, envMapIntensity: 0.35 }),
+      vehVan: new THREE.MeshStandardMaterial({ map: t.roof.map, normalMap: t.roof.normalMap, color: 0x3b444a, roughness: 0.72, metalness: 0.52, envMapIntensity: 0.35 }),
+      vehHl: new THREE.MeshStandardMaterial({ color: 0xbac4ce, roughness: 0.2, metalness: 0.4 }),
+      vehTl: new THREE.MeshStandardMaterial({ color: 0x6e1210, emissive: 0x3b0806, emissiveIntensity: 0.45, roughness: 0.25 }),
+      vehBarR: new THREE.MeshBasicMaterial({ color: 0xd02222 }),
+      vehBarB: new THREE.MeshBasicMaterial({ color: 0x2266dd }),
+      vehStripe: new THREE.MeshStandardMaterial({ color: 0x8a1816, roughness: 0.55 }),
+      // Shared pickup materials
+      pkAmmo: new THREE.MeshStandardMaterial({ color: 0x3b492d, roughness: 0.78 }),
+      pkAmmoStripe: new THREE.MeshBasicMaterial({ color: 0xc99632 }),
+      pkMed: new THREE.MeshStandardMaterial({ color: 0xbcc4c6, roughness: 0.62 }),
+      pkCross: new THREE.MeshBasicMaterial({ color: 0xb81e18 }),
+      pkFuse: new THREE.MeshStandardMaterial({ color: 0x1a5675, emissive: 0x1680b8, emissiveIntensity: 0.85, metalness: 0.7 }),
+      pkDogtag: new THREE.MeshStandardMaterial({ color: 0xc8d2dc, emissive: 0x5c7c98, emissiveIntensity: 0.55, metalness: 0.9, roughness: 0.25 }),
+      pkRelic: new THREE.MeshStandardMaterial({ color: 0x451212, emissive: 0xb81812, emissiveIntensity: 0.95, roughness: 0.85 }),
+      pkBlackbox: new THREE.MeshStandardMaterial({ color: 0xc84a14, emissive: 0x802a08, emissiveIntensity: 0.7, roughness: 0.55, metalness: 0.4 }),
+      // Gruesome matte dried blood & drag smears for horror atmosphere (zero plastic shine!)
+      bloodDecal: new THREE.MeshStandardMaterial({ color: 0x3a0707, roughness: 0.78, metalness: 0.06, envMapIntensity: 0.08 })
+    };
+    this._haloMats = {};
+    this._haloGeo = new THREE.RingGeometry(0.22, 0.3, 12);
+  }
+
+  _buildSkyAndLighting() {
+    // TRUE PITCH-BLACK BLACKOUT HORROR (Oppressive fog swallows alleys just beyond your flashlight!)
+    this.scene.background = new THREE.Color(0x000000);
+    this.scene.fog = new THREE.FogExp2(0x000000, this.mapId === 'hospital' || this.mapId === 'bunker' ? 0.047 : 0.043);
+    if (this.textures.envMap) {
+      this.scene.environment = this.textures.envMap;
+    }
+
+    // Suffocating pitch-black ambient so dark rooms are terrifying without a flashlight!
+    this.hemiLight = new THREE.HemisphereLight(0x05080d, 0x010102, 0.018);
+    this.root.add(this.hemiLight);
+
+    // Cold dead moonlight rim — never washes out the darkness
+    this.moonLight = new THREE.DirectionalLight(0x131d2b, 0.014);
+    this.moonLight.position.set(-40, 62, -30);
+    this.root.add(this.moonLight);
+
+    // Dramatic storm lightning (briefly silhouettes looming horrors in the fog!)
+    this.lightningLight = new THREE.DirectionalLight(0x98bdf8, 0);
+    this.lightningLight.position.set(30, 85, 18);
+    this.root.add(this.lightningLight);
+    this.lightningTimer = 11 + Math.random() * 13;
+
+    // Fixed 3-slot pooled PointLights: ALWAYS visible=true (intensity=0 when idle) so Three.js NEVER recompiles shaders!
+    this.dynamicLightPool = [];
+    for (let i = 0; i < 3; i++) {
+      const pl = new THREE.PointLight(0xffa042, 0, 14, 1.8);
+      pl.position.set(0, -50, 0);
+      this.root.add(pl);
+      this.dynamicLightPool.push(pl);
+    }
+    this.wardenVirtualLight = this._addVirtualLight(0xff2814, 0, 12, 1.8, 0, -50, 0);
+  }
+
+  _addVirtualLight(hexColor, intensity, distance, decay = 1.8, x = 0, y = 0, z = 0) {
+    const vl = {
+      position: new THREE.Vector3(x, y, z),
+      color: new THREE.Color(hexColor),
+      intensity,
+      distance,
+      decay
+    };
+    this.virtualLights.push(vl);
+    return vl;
+  }
+
+  _buildTerrainAndAlleys() {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.ground);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.root.add(ground);
+    this.shootables.push(ground);
+
+    const addLane = (w, d, x, z, y = 0.02) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.mats.road);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+
+    // Standardized non-overlapping road layers (ALL N-S at y=0.016, ALL E-W at y=0.024 -> ZERO z-fighting!)
+    addLane(4.6, 184, 0, 0, 0.016);
+    addLane(184, 4.6, 0, 0, 0.024);
+
+    // Inner tight back-alleys wrapping behind core houses
+    addLane(3.2, 130, -19.5, 0, 0.016);
+    addLane(3.2, 130, 19.5, 0, 0.016);
+
+    // Mid Quarantine Ring Streets
+    addLane(4.0, 174, -40, 0, 0.016);
+    addLane(4.0, 174, 40, 0, 0.016);
+    addLane(174, 4.0, 0, -39, 0.024);
+    addLane(174, 4.0, 0, 39, 0.024);
+
+    // Expanded Outer District Ring Boulevard (±67m & ±86m patrol lanes!)
+    addLane(3.8, 174, -67, 0, 0.016);
+    addLane(3.8, 174, 67, 0, 0.016);
+    addLane(174, 3.8, 0, -67, 0.024);
+    addLane(174, 3.8, 0, 67, 0.024);
+    addLane(3.2, 176, -86, 0, 0.016);
+    addLane(3.2, 176, 86, 0, 0.016);
+    addLane(176, 3.2, 0, -86, 0.024);
+    addLane(176, 3.2, 0, 86, 0.024);
+  }
+
+  _addBox(w, h, d, x, y, z, mat, collide = true, shootable = true, castShadow = true) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    mesh.receiveShadow = true;
+    mesh.castShadow = castShadow;
+    this.root.add(mesh);
+    if (collide) {
+      this.colliders.push({
+        minX: x - w / 2, maxX: x + w / 2,
+        minZ: z - d / 2, maxZ: z + d / 2,
+        maxY: y + h / 2
+      });
+    }
+    if (collide || shootable) {
+      this.lightBlockers.push({
+        minX: x - w / 2, maxX: x + w / 2,
+        minY: y - h / 2, maxY: y + h / 2,
+        minZ: z - d / 2, maxZ: z + d / 2
+      });
+    }
+    if (shootable) this.shootables.push(mesh);
+    return mesh;
+  }
+
+  _addWallGraffiti(text1, text2, x, y, z, ry) {
+    const mat = new THREE.MeshBasicMaterial({
+      map: this._makeGraffitiTexture(text1, text2),
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.05), mat);
+    m.position.set(x, y, z);
+    m.rotation.y = ry;
+    this.root.add(m);
+  }
+
+  _buildHouse(cfg) {
+    const {
+      id, name, x, z, w, d, h = 3.55, doorSide = 'S', lightType = 'none',
+      stone = false, graffiti = null, extMat: customExtMat = null, floorMat: customFloorMat = null, flatRoof = false
+    } = cfg;
+    const extMat = customExtMat || (stone ? this.mats.stone : this.mats.woodExt);
+    const floorMat = customFloorMat || (stone ? this.mats.stone : this.mats.floor);
+    const wallT = 0.34;
+    const doorW = 1.85; // Tense yet clean doorway width so players & zombies never snag on jambs!
+    const doorH = 2.45;
+
+    // Foundation & creaky floorboards / concrete slab
+    const found = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.2, d + 0.22), this.mats.stone);
+    found.position.set(x, 0.05, z);
+    this.root.add(found);
+
+    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(w - 0.14, 0.12, d - 0.14), floorMat);
+    floorMesh.position.set(x, 0.11, z);
+    floorMesh.receiveShadow = true;
+    this.root.add(floorMesh);
+    this.shootables.push(floorMesh);
+
+    // Oppressive low ceiling + exposed rafters (casts shadows & blocks upward flashlight bleed!)
+    const ceil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), this.mats.plaster);
+    ceil.position.set(x, h, z);
+    ceil.castShadow = true;
+    ceil.receiveShadow = true;
+    this.root.add(ceil);
+    this.lightBlockers.push({
+      minX: x - w / 2, maxX: x + w / 2,
+      minY: h - 0.08, maxY: h + 0.08,
+      minZ: z - d / 2, maxZ: z + d / 2
+    });
+    for (let b = -1; b <= 1; b++) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(w - 0.25, 0.16, 0.18), flatRoof ? this.mats.metalDark : this.mats.darkWood);
+      beam.position.set(x, h - 0.14, z + b * (d * 0.28));
+      this.root.add(beam);
+    }
+
+    if (flatRoof) {
+      // Realistic concrete parapet roof + HVAC unit & exhaust stack (Hospital / Industrial wings!)
+      const parapetH = 0.55;
+      const pN = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, parapetH, 0.24), this.mats.concrete);
+      pN.position.set(x, h + parapetH / 2, z - d / 2);
+      const pS = pN.clone(); pS.position.z = z + d / 2;
+      const pW = new THREE.Mesh(new THREE.BoxGeometry(0.24, parapetH, d + 0.2), this.mats.concrete);
+      pW.position.set(x - w / 2, h + parapetH / 2, z);
+      const pE = pW.clone(); pE.position.x = x + w / 2;
+      const hvac = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.85, 1.3), this.mats.metalDark);
+      hvac.position.set(x - w * 0.18, h + 0.5, z + d * 0.14);
+      const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.72, 10), this.mats.rust);
+      vent.position.set(x + w * 0.24, h + 0.44, z - d * 0.18);
+      this.root.add(pN, pS, pW, pE, hvac, vent);
+    } else {
+      // Pitched corrugated roof + closed gables + chimney
+      const roofPeak = 1.75;
+      const halfSpan = w / 2 + 0.52;
+      const slopeLen = Math.hypot(halfSpan, roofPeak);
+      const angle = Math.atan2(roofPeak, halfSpan);
+
+      const roofL = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.14, d + 0.9), this.mats.roof);
+      roofL.position.set(x - halfSpan / 2, h + roofPeak / 2 + 0.04, z);
+      roofL.rotation.z = angle;
+      const roofR = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.14, d + 0.9), this.mats.roof);
+      roofR.position.set(x + halfSpan / 2, h + roofPeak / 2 + 0.04, z);
+      roofR.rotation.z = -angle;
+      this.root.add(roofL, roofR);
+
+      const gableShape = new THREE.Shape();
+      gableShape.moveTo(-w / 2, 0); gableShape.lineTo(w / 2, 0); gableShape.lineTo(0, roofPeak); gableShape.closePath();
+      const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.24, bevelEnabled: false });
+      const gF = new THREE.Mesh(gableGeo, extMat); gF.position.set(x, h, z + d / 2 - 0.24);
+      const gB = new THREE.Mesh(gableGeo, extMat); gB.position.set(x, h, z - d / 2);
+      this.root.add(gF, gB);
+
+      const chim = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.0, 0.85), this.mats.stone);
+      chim.position.set(x + w * 0.24, h + roofPeak * 0.72, z - d * 0.22);
+      const chimCap = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.14, 1.02), this.mats.concrete);
+      chimCap.position.set(x + w * 0.24, h + roofPeak * 0.72 + 1.04, z - d * 0.22);
+      const flue = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.45, 10), this.mats.rust);
+      flue.position.set(x + w * 0.24, h + roofPeak * 0.72 + 1.3, z - d * 0.22);
+      this.root.add(chim, chimCap, flue);
+    }
+
+    // Exterior corner timber/concrete pilasters + rain gutters & downspout!
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.24, h + 0.12, 0.24), stone ? this.mats.concrete : this.mats.darkWood);
+        trim.position.set(x + sx * (w / 2 + 0.04), h / 2, z + sz * (d / 2 + 0.04));
+        this.root.add(trim);
+      }
+      // Metal roof eave gutter running full length
+      const gutter = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, d + 0.85, 8), this.mats.metalDark);
+      gutter.rotation.x = Math.PI / 2;
+      gutter.position.set(x + sx * (w / 2 + 0.46), h - 0.08, z);
+      this.root.add(gutter);
+    }
+    const downspout = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, h - 0.1, 8), this.mats.metalDark);
+    downspout.position.set(x + w / 2 + 0.22, h / 2 - 0.05, z + d / 2 - 0.18);
+    this.root.add(downspout);
+
+    // Walls with tight doorways, concrete entry step, porch support posts & paneled ajar doors
+    const buildWallNS = (wz, hasDoor) => {
+      if (!hasDoor) {
+        this._addBox(w, h, wallT, x, h / 2, wz, extMat, true, true, true);
+      } else {
+        const segW = (w - doorW) / 2;
+        this._addBox(segW, h, wallT, x - w / 2 + segW / 2, h / 2, wz, extMat, true, true, true);
+        this._addBox(segW, h, wallT, x + w / 2 - segW / 2, h / 2, wz, extMat, true, true, true);
+        const topH = h - doorH;
+        this._addBox(doorW, topH, wallT, x, doorH + topH / 2, wz, extMat, false, true, true);
+        this._addBox(0.14, doorH, wallT + 0.12, x - doorW / 2, doorH / 2, wz, this.mats.darkWood, false, false, true);
+        this._addBox(0.14, doorH, wallT + 0.12, x + doorW / 2, doorH / 2, wz, this.mats.darkWood, false, false, true);
+        this._addBox(doorW + 0.24, 0.14, wallT + 0.14, x, doorH + 0.06, wz, this.mats.darkWood, false, false, true);
+
+        const dirSign = wz > z ? -1 : 1;
+        const doorGrp = new THREE.Group();
+        doorGrp.position.set(x - doorW / 2 + 0.08, 0.11, wz);
+        doorGrp.rotation.y = dirSign * 1.12;
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(0.92, doorH - 0.12, 0.07), this.mats.darkWood);
+        slab.position.set(0.46, (doorH - 0.12) / 2, 0);
+        slab.castShadow = true; slab.receiveShadow = true;
+        const brace = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.12, 0.095), this.mats.darkWood);
+        brace.position.set(0.46, 0.92, 0);
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), this.mats.metalDark);
+        knob.position.set(0.80, 1.02, 0.055);
+        doorGrp.add(slab, brace, knob);
+        this.root.add(doorGrp);
+
+        // Porch awning + timber support posts + concrete entry step
+        const outDir = wz > z ? 1 : -1;
+        const outZ = wz + outDir * 0.85;
+        const awning = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 1.55), this.mats.roof);
+        awning.position.set(x, doorH + 0.44, outZ);
+        awning.rotation.x = outDir * 0.18;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 0.85), this.mats.concrete);
+        step.position.set(x, 0.07, wz + outDir * 0.48);
+        step.receiveShadow = true;
+        this.root.add(awning, step);
+        for (const px of [-1.22, 1.22]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, doorH + 0.28, 0.11), this.mats.darkWood);
+          post.position.set(x + px, (doorH + 0.28) / 2, wz + outDir * 1.42);
+          this.root.add(post);
+        }
+      }
+    };
+
+    const buildWallEW = (wx, hasDoor) => {
+      if (!hasDoor) {
+        this._addBox(wallT, h, d, wx, h / 2, z, extMat, true, true, true);
+      } else {
+        const segD = (d - doorW) / 2;
+        this._addBox(wallT, h, segD, wx, h / 2, z - d / 2 + segD / 2, extMat, true, true, true);
+        this._addBox(wallT, h, segD, wx, h / 2, z + d / 2 - segD / 2, extMat, true, true, true);
+        const topH = h - doorH;
+        this._addBox(wallT, topH, doorW, wx, doorH + topH / 2, z, extMat, false, true);
+        this._addBox(wallT + 0.12, doorH, 0.14, wx, doorH / 2, z - doorW / 2, this.mats.darkWood, false, false);
+        this._addBox(wallT + 0.12, doorH, 0.14, wx, doorH / 2, z + doorW / 2, this.mats.darkWood, false, false);
+        this._addBox(wallT + 0.14, 0.14, doorW + 0.24, wx, doorH + 0.06, z, this.mats.darkWood, false, false);
+
+        const dirSign = wx > x ? -1 : 1;
+        const doorGrp = new THREE.Group();
+        doorGrp.position.set(wx, 0.11, z - doorW / 2 + 0.08);
+        doorGrp.rotation.y = dirSign * 1.12;
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(0.07, doorH - 0.12, 0.92), this.mats.darkWood);
+        slab.position.set(0, (doorH - 0.12) / 2, 0.46);
+        slab.castShadow = true; slab.receiveShadow = true;
+        const brace = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.12, 0.84), this.mats.darkWood);
+        brace.position.set(0, 0.92, 0.46);
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), this.mats.metalDark);
+        knob.position.set(0.055, 1.02, 0.80);
+        doorGrp.add(slab, brace, knob);
+        this.root.add(doorGrp);
+
+        const outDir = wx > x ? 1 : -1;
+        const outX = wx + outDir * 0.85;
+        const awning = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.1, 2.8), this.mats.roof);
+        awning.position.set(outX, doorH + 0.44, z);
+        awning.rotation.z = -outDir * 0.18;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.14, 2.1), this.mats.concrete);
+        step.position.set(wx + outDir * 0.48, 0.07, z);
+        step.receiveShadow = true;
+        this.root.add(awning, step);
+        for (const pz of [-1.22, 1.22]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, doorH + 0.28, 0.11), this.mats.darkWood);
+          post.position.set(wx + outDir * 1.42, (doorH + 0.28) / 2, z + pz);
+          this.root.add(post);
+        }
+      }
+    };
+
+    buildWallNS(z - d / 2, doorSide === 'N');
+    buildWallNS(z + d / 2, doorSide === 'S');
+    buildWallEW(x - w / 2, doorSide === 'W');
+    buildWallEW(x + w / 2, doorSide === 'E');
+
+    // CLAUSTROPHOBIC INTERIOR ROOM DIVIDER — ALWAYS leaves a clear >= 2.6m corridor straight to the doorway!
+    if (w >= 8 && d >= 7) {
+      if (doorSide === 'E' || doorSide === 'W') {
+        const partW = w * 0.46;
+        const sideX = doorSide === 'E' ? (x - w / 2 + partW / 2 + 0.18) : (x + w / 2 - partW / 2 - 0.18);
+        this._addBox(partW, h - 0.12, 0.22, sideX, h / 2, z - 0.15, this.mats.plaster, true, true);
+      } else {
+        const partW = w * 0.44;
+        const partZ = doorSide === 'N' ? (z + d * 0.08) : (z - d * 0.08);
+        this._addBox(partW, h - 0.12, 0.22, x - w / 2 + partW / 2 + 0.18, h / 2, partZ, this.mats.plaster, true, true);
+      }
+    }
+
+    if (graffiti) {
+      this._addWallGraffiti(graffiti[0], graffiti[1] || '', x, 1.85, z - d / 2 + 0.2, 0);
+    }
+
+    // Deep recessed framed windows + lintels + crooked boarded-up planks on dark houses!
+    const winMat =
+      lightType === 'warm' || lightType === 'candle' ? this.mats.windowWarm :
+      lightType === 'clinic' ? this.mats.windowClinic :
+      lightType === 'red' ? this.mats.windowRed :
+      this.mats.windowDark;
+
+    const addWindow = (wx, wy, wz, ry) => {
+      const wg = new THREE.Group();
+      wg.position.set(wx, wy, wz);
+      wg.rotation.y = ry;
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.3), winMat);
+      pane.position.z = 0.02;
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.11, 0.24), stone ? this.mats.concrete : this.mats.darkWood);
+      sill.position.set(0, -0.68, 0.06);
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.12, 0.20), stone ? this.mats.concrete : this.mats.darkWood);
+      lintel.position.set(0, 0.70, 0.05);
+      const jambL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.36, 0.14), this.mats.darkWood);
+      jambL.position.set(-0.74, 0, 0.04);
+      const jambR = jambL.clone(); jambR.position.x = 0.74;
+      wg.add(pane, sill, lintel, jambL, jambR);
+
+      // Crooked nailed quarantine planks over unlit dark windows (signature NMRiH horror realism!)
+      if (lightType === 'none') {
+        const b1 = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.17, 0.045), this.mats.woodExt);
+        b1.position.set(0, 0.24, 0.11); b1.rotation.z = 0.09;
+        const b2 = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.17, 0.045), this.mats.woodExt);
+        b2.position.set(0, -0.18, 0.12); b2.rotation.z = -0.11;
+        wg.add(b1, b2);
+      }
+      this.root.add(wg);
+    };
+    if (doorSide !== 'S') addWindow(x, 1.95, z + d / 2 + 0.19, 0);
+    if (doorSide !== 'N') addWindow(x, 1.95, z - d / 2 - 0.19, Math.PI);
+    if (doorSide !== 'E') addWindow(x + w / 2 + 0.19, 1.95, z, Math.PI / 2);
+    if (doorSide !== 'W') addWindow(x - w / 2 - 0.19, 1.95, z, -Math.PI / 2);
+
+    // Interior furniture (placed neatly in back corners — never blocking the doorway!)
+    const tableX = x + (doorSide === 'E' ? -w * 0.28 : w * 0.28);
+    const tableZ = z + (doorSide === 'N' ? d * 0.28 : -d * 0.28);
+    this._addBox(1.75, 0.1, 0.95, tableX, 0.94, tableZ, this.mats.darkWood, true, true);
+    for (const [lx, lz] of [[-0.78, -0.38], [0.78, -0.38], [-0.78, 0.38], [0.78, 0.38]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.84, 8), this.mats.darkWood);
+      leg.position.set(tableX + lx, 0.5, tableZ + lz);
+      this.root.add(leg);
+    }
+
+    const drumX = x + (doorSide === 'W' ? w * 0.30 : -w * 0.30);
+    const drumZ = z + (doorSide === 'S' ? -d * 0.30 : d * 0.30);
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 1.0, 12), this.mats.rust);
+    drum.position.set(drumX, 0.65, drumZ);
+    this.root.add(drum);
+    this.colliders.push({ minX: drumX - 0.38, maxX: drumX + 0.38, minZ: drumZ - 0.38, maxZ: drumZ + 0.38, maxY: 1.15 });
+
+    // Gruesome dried blood pool, body drag smear & hanging rusted chains inside dark rooms (batched -> 0 extra draw calls!)
+    const hash = Math.abs(Math.round(x * 7 + z * 13));
+    if (hash % 3 !== 0) {
+      const bOffX = (doorSide === 'E' ? 1 : doorSide === 'W' ? -1 : ((hash % 2) ? 1 : -1)) * (w * 0.16);
+      const bOffZ = (doorSide === 'S' ? 1 : doorSide === 'N' ? -1 : ((hash % 2) ? -1 : 1)) * (d * 0.18);
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(0.55 + (hash % 3) * 0.16, 10), this.mats.bloodDecal);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(x + bOffX, 0.174, z + bOffZ);
+      this.root.add(pool);
+      const streak = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 1.65), this.mats.bloodDecal);
+      streak.rotation.x = -Math.PI / 2;
+      streak.rotation.z = (hash % 5) * 0.62;
+      streak.position.set(x + bOffX * 0.65, 0.175, z + bOffZ * 0.65);
+      this.root.add(streak);
+    }
+    if (lightType === 'none' && hash % 2 === 0) {
+      for (const cx of [-w * 0.22, w * 0.22]) {
+        const chainLen = Math.max(0.7, h - 2.38);
+        const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, chainLen, 5), this.mats.rust);
+        chain.position.set(x + cx, h - chainLen * 0.5 - 0.12, z + (cx > 0 ? d * 0.18 : -d * 0.18));
+        this.root.add(chain);
+      }
+    }
+
+    // Eerie flickering lights ONLY in 3 key houses (most houses are 100% PITCH-BLACK!)
+    if (lightType !== 'none') {
+      const colorMap = { warm: 0xffa042, clinic: 0x6ee8b5, red: 0xff2418, candle: 0xff8830 };
+      const intensityMap = { warm: 5.8, clinic: 6.8, red: 5.0, candle: 4.5 };
+      const distMap = { warm: 11, clinic: 12.5, red: 10.5, candle: 11 };
+      const pLight = this._addVirtualLight(colorMap[lightType], intensityMap[lightType], distMap[lightType], 1.8, x, lightType === 'candle' ? 1.45 : h - 0.6, z);
+
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.52, 6), this.mats.metalDark);
+      cord.position.set(x, h - 0.28, z);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshBasicMaterial({ color: colorMap[lightType] }));
+      bulb.position.copy(pLight.position);
+      bulb.userData.dynamic = true;
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: this.textures.glow, color: colorMap[lightType], blending: THREE.AdditiveBlending, transparent: true, opacity: 0.65, depthWrite: false })
+      );
+      glow.position.copy(pLight.position);
+      glow.scale.set(0.75, 0.75, 1);
+      this.root.add(cord, bulb, glow);
+
+      this.houseLights.push({
+        light: pLight, bulbMesh: bulb, glowSprite: glow,
+        baseIntensity: intensityMap[lightType], type: lightType, phase: Math.random() * 100
+      });
+    }
+
+    // Exact doorway navigation waypoints so zombies cleanly exit & enter every building!
+    let doorPos, doorInPos, doorOutPos;
+    if (doorSide === 'N') {
+      doorPos = new THREE.Vector3(x, 0, z - d / 2);
+      doorInPos = new THREE.Vector3(x, 0, z - d / 2 + 1.65);
+      doorOutPos = new THREE.Vector3(x, 0, z - d / 2 - 2.2);
+    } else if (doorSide === 'S') {
+      doorPos = new THREE.Vector3(x, 0, z + d / 2);
+      doorInPos = new THREE.Vector3(x, 0, z + d / 2 - 1.65);
+      doorOutPos = new THREE.Vector3(x, 0, z + d / 2 + 2.2);
+    } else if (doorSide === 'E') {
+      doorPos = new THREE.Vector3(x + w / 2, 0, z);
+      doorInPos = new THREE.Vector3(x + w / 2 - 1.65, 0, z);
+      doorOutPos = new THREE.Vector3(x + w / 2 + 2.2, 0, z);
+    } else {
+      doorPos = new THREE.Vector3(x - w / 2, 0, z);
+      doorInPos = new THREE.Vector3(x - w / 2 + 1.65, 0, z);
+      doorOutPos = new THREE.Vector3(x - w / 2 - 2.2, 0, z);
+    }
+
+    this.houses.push({
+      id, name, doorSide, hasLight: lightType !== 'none', lightType, x, z, w, d,
+      minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2,
+      tablePos: new THREE.Vector3(tableX, 1.05, tableZ),
+      centerPos: new THREE.Vector3(x, 0.22, z),
+      doorPos, doorInPos, doorOutPos
+    });
+  }
+
+  _buildNarrowHouses() {
+    // Tightly packed narrow village streets (only ~4.5m lane between opposing facades!)
+    // 6 PITCH-BLACK houses (NO LIGHTS) + 3 eerie flickering dim houses!
+    this._buildHouse({
+      id: 'cottage', name: 'ABANDONED COTTAGE',
+      x: -10.5, z: -13, w: 9.2, d: 8.2, doorSide: 'E', lightType: 'none',
+      graffiti: ['DON\'T LOOK', 'BEHIND YOU']
+    });
+    this._buildHouse({
+      id: 'millers', name: "MILLER'S HOUSE",
+      x: -28.5, z: -4, w: 9.6, d: 8.8, doorSide: 'E', lightType: 'none',
+      graffiti: ['NO LIGHT', 'NO HOPE']
+    });
+    this._buildHouse({
+      id: 'store', name: 'OLD GENERAL STORE',
+      x: -10.8, z: 9.5, w: 9.8, d: 8.6, doorSide: 'E', lightType: 'none',
+      graffiti: ['THEY HEAR', 'FOOTSTEPS']
+    });
+    this._buildHouse({
+      id: 'cabin', name: "CARETAKER'S CABIN",
+      x: -14.5, z: 26, w: 8.8, d: 7.8, doorSide: 'N', lightType: 'none'
+    });
+    this._buildHouse({
+      id: 'clinic', name: 'VILLAGE CLINIC',
+      x: 11.2, z: -12.5, w: 10.2, d: 8.6, doorSide: 'W', lightType: 'clinic', stone: true,
+      graffiti: ['QUARANTINE', 'FAILED']
+    });
+    this._buildHouse({
+      id: 'redshack', name: 'RED-LAMP SHACK',
+      x: 10.6, z: 9.2, w: 8.4, d: 7.8, doorSide: 'W', lightType: 'red'
+    });
+    this._buildHouse({
+      id: 'se_house', name: 'DARK FARMHOUSE',
+      x: 15.5, z: 26, w: 9.6, d: 8.4, doorSide: 'N', lightType: 'none'
+    });
+    this._buildHouse({
+      id: 'barn', name: 'RUINED BARN',
+      x: 0, z: -30, w: 11.8, d: 9.2, h: 4.5, doorSide: 'S', lightType: 'none'
+    });
+    this._buildHouse({
+      id: 'chapel', name: 'HOLLOW CHAPEL',
+      x: 27.5, z: -27, w: 11, d: 12.2, h: 4.8, doorSide: 'W', lightType: 'candle', stone: true,
+      graffiti: ['THE WARDEN', 'AWAITS']
+    });
+
+    // --- OUTER NMRiH QUARANTINE DISTRICTS (Tight 4m city-block lanes, mostly pitch-black!) ---
+    this._buildHouse({
+      id: 'motel', name: 'BLACKPINE MOTEL',
+      x: -31, z: 13.5, w: 11.4, d: 9.2, h: 3.7, doorSide: 'E', lightType: 'none', stone: true,
+      graffiti: ['NO ROOM', 'IN HELL']
+    });
+    this._buildHouse({
+      id: 'safehouse', name: 'BOARDED SAFEHOUSE',
+      x: -31, z: 48.5, w: 10.6, d: 9.0, h: 3.6, doorSide: 'N', lightType: 'warm', stone: false,
+      graffiti: ['HOLD THE', 'DOOR']
+    });
+    this._buildHouse({
+      id: 'precinct', name: 'OAKHAVEN PRECINCT',
+      x: -49.5, z: -26.5, w: 12.0, d: 10.2, h: 4.1, doorSide: 'E', lightType: 'clinic', stone: true,
+      graffiti: ['HEADSHOTS', 'ONLY']
+    });
+    this._buildHouse({
+      id: 'garage', name: 'AUTO REPAIR GARAGE',
+      x: -51, z: 15, w: 11.2, d: 10.0, h: 4.3, doorSide: 'E', lightType: 'none', stone: true,
+      graffiti: ['NO GAS', 'NO ESCAPE']
+    });
+    this._buildHouse({
+      id: 'pharmacy', name: 'CORNER PHARMACY',
+      x: 31, z: -9.5, w: 9.8, d: 8.6, h: 3.6, doorSide: 'W', lightType: 'none', stone: true,
+      graffiti: ['NO PILLS', 'LEFT']
+    });
+    this._buildHouse({
+      id: 'warehouse', name: 'QUARANTINE DEPOT',
+      x: 49.5, z: 16.5, w: 12.8, d: 11.0, h: 4.7, doorSide: 'W', lightType: 'red', stone: true,
+      graffiti: ['SECTOR 4', 'OVERRUN']
+    });
+    this._buildHouse({
+      id: 'school', name: 'OLD SCHOOLHOUSE',
+      x: -14, z: -51, w: 13.0, d: 9.8, h: 4.2, doorSide: 'S', lightType: 'none', stone: true,
+      graffiti: ['EVAC', 'CANCELLED']
+    });
+    this._buildHouse({
+      id: 'apartments', name: 'DARK TENEMENT',
+      x: 32, z: 49, w: 11.4, d: 9.6, h: 4.3, doorSide: 'N', lightType: 'none', stone: true,
+      graffiti: ["DON'T OPEN", 'DEAD INSIDE']
+    });
+
+    // --- EXPANDED FAR-OUTER TOWN DISTRICTS (188m x 188m — 8 New Enterable Blackout Buildings!) ---
+    this._buildHouse({
+      id: 'firestation', name: 'FIRE STATION #4',
+      x: -76, z: -26, w: 12.2, d: 10.6, h: 4.5, doorSide: 'E', lightType: 'red', stone: true,
+      graffiti: ['ENGINE 4', 'ABANDONED']
+    });
+    this._buildHouse({
+      id: 'lumbermill', name: 'BLACKWOOD LUMBER MILL',
+      x: 24, z: -77, w: 13.4, d: 10.4, h: 4.7, doorSide: 'S', lightType: 'none', stone: false,
+      graffiti: ['NO EXIT', 'NORTH']
+    });
+    this._buildHouse({
+      id: 'postoffice', name: 'OAKHAVEN POST OFFICE',
+      x: -76, z: 24, w: 11.4, d: 9.8, h: 3.9, doorSide: 'E', lightType: 'none', stone: true
+    });
+    this._buildHouse({
+      id: 'diner', name: 'ROUTE-9 DINER',
+      x: 76, z: -24, w: 11.8, d: 9.8, h: 3.8, doorSide: 'W', lightType: 'warm', stone: true,
+      graffiti: ['LAST STOP', 'BEFORE HELL']
+    });
+    this._buildHouse({
+      id: 'waterworks', name: 'WATER PUMP STATION',
+      x: 76, z: 26, w: 12.4, d: 10.4, h: 4.4, doorSide: 'W', lightType: 'none', stone: true,
+      graffiti: ['DO NOT', 'DRINK']
+    });
+    this._buildHouse({
+      id: 'funeralhome', name: 'HOLLOW FUNERAL HOME',
+      x: -24, z: -77, w: 12.0, d: 10.2, h: 4.2, doorSide: 'S', lightType: 'candle', stone: true,
+      graffiti: ['THEY WOKE', 'UP']
+    });
+    this._buildHouse({
+      id: 'hardware', name: 'TIMBER & HARDWARE',
+      x: -24, z: 77, w: 12.2, d: 10.0, h: 4.1, doorSide: 'N', lightType: 'none', stone: false,
+      graffiti: ['GRAB AN', 'AXE']
+    });
+    this._buildHouse({
+      id: 'busdepot', name: 'BUS MAINTENANCE SHED',
+      x: 24, z: 77, w: 13.0, d: 10.2, h: 4.6, doorSide: 'N', lightType: 'none', stone: true,
+      graffiti: ['EVAC BUS', 'NEVER CAME']
+    });
+  }
+
+  _buildSubstationAndTower() {
+    // 1. Power Substation (South Alley End: x: 0, z: 20)
+    const gx = 0, gz = 20;
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.18, 6.2), this.mats.stone);
+    pad.position.set(gx, 0.09, gz);
+    this.root.add(pad);
+
+    this._addBox(3.0, 1.85, 1.65, gx, 1.02, gz, this.mats.rust, true, true, true);
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.35, 10), this.mats.metalDark);
+    exhaust.position.set(gx + 1.15, 2.5, gz - 0.35);
+    this.root.add(exhaust);
+
+    this.genLed = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff2211 }));
+    this.genLed.position.set(gx, 2.08, gz + 0.7);
+    this.genLed.userData.dynamic = true;
+    this.root.add(this.genLed);
+    this.genLedLight = this._addVirtualLight(0xff2211, 2.2, 7, 1.8, gx, 2.08, gz + 0.7);
+
+    this.interactables.push({
+      id: 'generator', label: 'SUBSTATION GENERATOR',
+      pos: new THREE.Vector3(gx, 1.15, gz + 1.25), radius: 3.1
+    });
+
+    for (const [fx, fy, fz] of [[0, 5.6, 17], [-3.2, 5.6, -2.5], [3.5, 5.6, 2.5]]) {
+      const fl = this._addVirtualLight(0xffdca6, 0, 22, 1.6, fx, fy, fz);
+      this.emergencyLights.push(fl);
+    }
+
+    // 2. Radio Watchtower (NW Alley Corner: x: -27, z: -27)
+    const tx = -27, tz = -27;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.22, 6.4), this.mats.stone);
+    base.position.set(tx, 0.11, tz);
+    this.root.add(base);
+
+    for (const [ox, oz] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 13.5, 8), this.mats.metalDark);
+      leg.position.set(tx + ox * 0.78, 6.75, tz + oz * 0.78);
+      this.root.add(leg);
+    }
+    this._addBox(1.4, 1.35, 0.85, tx, 0.82, tz + 1.85, this.mats.metalDark, true, true);
+
+    this.beaconBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshBasicMaterial({ color: 0xff2211, fog: false }));
+    this.beaconBulb.position.set(tx, 13.7, tz);
+    this.beaconBulb.userData.dynamic = true;
+    this.root.add(this.beaconBulb);
+    this.beaconLight = this._addVirtualLight(0xff2211, 7.5, 18, 1.8, tx, 13.7, tz);
+
+    this.interactables.push({
+      id: 'radio', label: 'DISTRESS RADIO TOWER',
+      pos: new THREE.Vector3(tx, 1.1, tz + 2.4), radius: 3.3
+    });
+
+    // 3. Village Clinic Upload Terminal (for CH.4 CLINIC UPLOAD)
+    const clinic = this.houses.find((h) => h.id === 'clinic');
+    if (clinic) {
+      const cx = clinic.x + 2.6, cz = clinic.z + 2.6;
+      this._addBox(0.95, 1.25, 0.65, cx, 0.75, cz, this.mats.metalDark, true, true);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.36), new THREE.MeshBasicMaterial({ color: 0x32c87a }));
+      scr.position.set(cx, 1.15, cz - 0.34);
+      scr.rotation.y = Math.PI;
+      this.root.add(scr);
+      this.interactables.push({
+        id: 'clinic_term', label: 'CLINIC RADIO TERMINAL',
+        pos: new THREE.Vector3(cx, 1.0, cz - 0.8), radius: 2.8, missionOnly: 'black_box'
+      });
+    }
+  }
+
+  _buildOrganicTree(tx, tz, sc) {
+    const grp = new THREE.Group();
+    grp.position.set(tx, 0, tz);
+    // Flared root buttress + slightly leaning gnarled trunk + 3 forked upper limbs (zero straight-cylinder poly look!)
+    const leanX = Math.sin(tx * 1.7 + tz) * 0.08;
+    const leanZ = Math.cos(tz * 1.3 - tx) * 0.08;
+    const rootBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * sc, 0.44 * sc, 1.3 * sc, 10), this.mats.bark);
+    rootBase.position.y = 0.65 * sc;
+    const trunkLow = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * sc, 0.26 * sc, 3.0 * sc, 10), this.mats.bark);
+    trunkLow.position.set(leanX * 0.5, 2.6 * sc, leanZ * 0.5);
+    trunkLow.rotation.set(leanZ, 0, -leanX);
+    const trunkUp = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * sc, 0.18 * sc, 2.8 * sc, 9), this.mats.bark);
+    trunkUp.position.set(leanX * 1.4, 5.1 * sc, leanZ * 1.4);
+    trunkUp.rotation.set(-leanZ * 0.7, 0, leanX * 0.8);
+    grp.add(rootBase, trunkLow, trunkUp);
+
+    // 3 gnarled angled branches breaking up the silhouette
+    for (let b = 0; b < 3; b++) {
+      const ba = b * 2.1 + (tx + tz) * 0.3;
+      const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.04 * sc, 0.095 * sc, 2.2 * sc, 7), this.mats.bark);
+      limb.position.set(Math.cos(ba) * 0.65 * sc, (3.9 + b * 0.6) * sc, Math.sin(ba) * 0.65 * sc);
+      limb.rotation.set(Math.sin(ba) * 0.75, 0, -Math.cos(ba) * 0.75);
+      grp.add(limb);
+    }
+
+    const cardGeo = new THREE.PlaneGeometry(4.4 * sc, 4.7 * sc);
+    for (let layer = 0; layer < 2; layer++) {
+      const y = (4.7 + layer * 1.9) * sc;
+      const ls = layer === 0 ? 1.05 : 0.76;
+      for (let r = 0; r < 3; r++) {
+        const card = new THREE.Mesh(cardGeo, this.mats.foliage);
+        card.position.set(leanX * 1.2, y, leanZ * 1.2);
+        card.rotation.y = (r / 3) * Math.PI + layer * 0.55 + tx * 0.2;
+        card.scale.set(ls, ls, 1);
+        grp.add(card);
+      }
+    }
+    this.root.add(grp);
+    this.colliders.push({ minX: tx - 0.48 * sc, maxX: tx + 0.48 * sc, minZ: tz - 0.48 * sc, maxZ: tz + 0.48 * sc, maxY: 6 * sc });
+  }
+
+  _addPowerCable(p1, p2) {
+    const mid = p1.clone().lerp(p2, 0.5);
+    mid.y -= 0.95;
+    const curve = new THREE.QuadraticBezierCurve3(p1, mid, p2);
+    const geo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(10));
+    this.root.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x07090b })));
+  }
+
+  // Sculpted sloped-hood & sloped-windshield wrecked vehicles (NON-BOXY ExtrudeGeometry!) + exact AABB lightBlockers!
+  _addWreckedVehicle(vx, vz, alongZ, style = 'pickup') {
+    const bodyMat =
+      style === 'police'
+        ? this.mats.vehPolice
+        : style === 'ambulance'
+          ? this.mats.vehAmb
+          : style === 'van'
+            ? this.mats.vehVan
+            : this.mats.rust;
+
+    const L = style === 'ambulance' || style === 'van' ? 4.85 : 4.35;
+    const W = style === 'ambulance' ? 2.04 : 1.84;
+    const grp = new THREE.Group();
+    grp.position.set(vx, 0, vz);
+    if (alongZ) grp.rotation.y = Math.PI / 2;
+
+    // 2D side silhouette (x = length -L/2..+L/2, y = height above ground), extruded across vehicle width W with rounded bevels!
+    const sh = new THREE.Shape();
+    if (style === 'police') {
+      // Classic sloped-hood & sloped-windshield Crown Vic police cruiser!
+      sh.moveTo(-2.15, 0.40); sh.lineTo(2.15, 0.40);
+      sh.lineTo(2.18, 0.84); sh.lineTo(1.96, 1.04); // front bumper & grille
+      sh.lineTo(1.02, 1.12); // long sloped hood
+      sh.lineTo(0.48, 1.62); // sloped front windshield!
+      sh.lineTo(-0.78, 1.64); // cabin roof
+      sh.lineTo(-1.32, 1.16); // sloped rear window!
+      sh.lineTo(-2.08, 1.06); // trunk deck
+      sh.lineTo(-2.16, 0.78);
+    } else if (style === 'pickup') {
+      // Weathered farm pickup truck with recessed open truck bed + sloped cab windshield!
+      sh.moveTo(-2.12, 0.44); sh.lineTo(2.14, 0.44);
+      sh.lineTo(2.16, 0.96); sh.lineTo(1.98, 1.16);
+      sh.lineTo(1.06, 1.22); // hood
+      sh.lineTo(0.68, 1.84); // sloped windshield
+      sh.lineTo(-0.22, 1.84); // cab roof
+      sh.lineTo(-0.28, 1.16); // rear cab wall into truck bed
+      sh.lineTo(-2.08, 1.14); // bed rail
+      sh.lineTo(-2.14, 0.76);
+    } else if (style === 'ambulance') {
+      // Quarantine ambulance: sloped van nose + high boxy medical module with chamfered roof
+      sh.moveTo(-2.38, 0.42); sh.lineTo(2.38, 0.42);
+      sh.lineTo(2.40, 0.96); sh.lineTo(2.22, 1.24);
+      sh.lineTo(1.52, 1.32); // sloped nose hood
+      sh.lineTo(1.12, 2.02); // sloped windshield
+      sh.lineTo(0.68, 2.04); // cab roof
+      sh.lineTo(0.62, 2.52); // step up to ambulance medical module
+      sh.lineTo(-2.30, 2.52);
+      sh.lineTo(-2.38, 2.38);
+    } else {
+      // Sloped-nose cargo van!
+      sh.moveTo(-2.35, 0.42); sh.lineTo(2.35, 0.42);
+      sh.lineTo(2.38, 0.94); sh.lineTo(2.16, 1.24);
+      sh.lineTo(1.48, 1.34);
+      sh.lineTo(0.95, 2.12); // sloped van windshield
+      sh.lineTo(-2.24, 2.14);
+      sh.lineTo(-2.36, 1.98);
+    }
+    sh.closePath();
+
+    const bodyGeo = new THREE.ExtrudeGeometry(sh, {
+      depth: W - 0.14, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.06, bevelSegments: 2
+    });
+    bodyGeo.translate(0, 0, -(W - 0.14) / 2);
+    const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    grp.add(bodyMesh);
+    this.shootables.push(bodyMesh);
+
+    // Front & rear steel bumpers + grille + dark reflective windshield & headlights/taillights!
+    const fBumper = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, W + 0.04), this.mats.metalDark);
+    fBumper.position.set(L * 0.49, 0.50, 0);
+    const rBumper = fBumper.clone(); rBumper.position.x = -L * 0.49;
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, W * 0.58), this.mats.tireRubber);
+    grille.position.set(L * 0.48, 0.86, 0);
+    grp.add(fBumper, rBumper, grille);
+
+    // Sloped dark reflective windshield glass + side cabin windows
+    const wsX = style === 'police' ? 0.76 : style === 'pickup' ? 0.88 : style === 'ambulance' ? 1.32 : 1.22;
+    const wsY = style === 'police' ? 1.38 : style === 'pickup' ? 1.54 : style === 'ambulance' ? 1.68 : 1.72;
+    const ws = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, W - 0.22), this.mats.glassTint);
+    ws.position.set(wsX, wsY, 0);
+    ws.rotation.z = 0.72;
+    grp.add(ws);
+
+    const sideWinX = style === 'police' ? -0.16 : style === 'pickup' ? 0.22 : 1.05;
+    const sideWinL = style === 'police' ? 1.42 : style === 'pickup' ? 0.74 : 0.72;
+    const sideWin = new THREE.Mesh(new THREE.BoxGeometry(sideWinL, 0.42, W + 0.015), this.mats.glassTint);
+    sideWin.position.set(sideWinX, wsY + 0.02, 0);
+    grp.add(sideWin);
+
+    // Cracked headlights & subtle dim red brake-lights (shared materials!)
+    for (const sz of [-W * 0.36, W * 0.36]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.28), this.mats.vehHl);
+      hl.position.set(L * 0.485, 0.88, sz);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.15, 0.26), this.mats.vehTl);
+      tl.position.set(-L * 0.485, 0.88, sz);
+      grp.add(hl, tl);
+    }
+
+    if (style === 'police') {
+      // White cruiser doors + emergency lightbar frame with red/blue lenses
+      const doors = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.68, W + 0.012), this.mats.plaster);
+      doors.position.set(-0.14, 0.86, 0);
+      const barBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 1.18), this.mats.metalDark);
+      barBase.position.set(-0.08, 1.72, 0);
+      const barR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.12, 0.44), this.mats.vehBarR);
+      barR.position.set(-0.08, 1.80, -0.32);
+      const barB = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.12, 0.44), this.mats.vehBarB);
+      barB.position.set(-0.08, 1.80, 0.32);
+      grp.add(doors, barBase, barR, barB);
+    } else if (style === 'ambulance') {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.18, W + 0.02), this.mats.vehStripe);
+      stripe.position.set(-0.85, 1.56, 0);
+      // Red medical cross on sides
+      const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.16, W + 0.03), this.mats.vehStripe);
+      const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.54, W + 0.03), this.mats.vehStripe);
+      crossH.position.set(-0.92, 2.02, 0); crossV.position.set(-0.92, 2.02, 0);
+      grp.add(stripe, crossH, crossV);
+    }
+
+    // 4 realistic thick rubber tires + recessed metallic wheel hubs!
+    const tireGeo = new THREE.CylinderGeometry(0.41, 0.41, 0.28, 16);
+    tireGeo.rotateX(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.23, 0.23, 0.30, 12);
+    rimGeo.rotateX(Math.PI / 2);
+    const axle = L * 0.31;
+    const track = W * 0.48;
+    for (const [wx, wz] of [[-axle, track], [axle, track], [-axle, -track], [axle, -track]]) {
+      const tire = new THREE.Mesh(tireGeo, this.mats.tireRubber);
+      tire.position.set(wx, 0.41, wz);
+      const rim = new THREE.Mesh(rimGeo, this.mats.metalDark);
+      rim.position.set(wx, 0.41, wz);
+      grp.add(tire, rim);
+    }
+
+    this.root.add(grp);
+
+    // Exact axis-aligned solid collider + lightBlocker so flashlights & players NEVER clip through vehicles!
+    const hx = (alongZ ? W : L) * 0.5;
+    const hz = (alongZ ? L : W) * 0.5;
+    const topH = style === 'ambulance' ? 2.45 : style === 'van' ? 2.08 : 1.72;
+    this.colliders.push({ minX: vx - hx, maxX: vx + hx, minZ: vz - hz, maxZ: vz + hz, maxY: topH });
+    this.lightBlockers.push({ minX: vx - hx, maxX: vx + hx, minY: 0.2, maxY: topH, minZ: vz - hz, maxZ: vz + hz });
+  }
+
+  // Real flared-base trapezoidal concrete Jersey Barrier (NON-BOXY!)
+  _addJerseyBarrier(x, z, len, alongZ = false) {
+    const sh = new THREE.Shape();
+    sh.moveTo(-0.34, 0); sh.lineTo(0.34, 0);
+    sh.lineTo(0.32, 0.24); sh.lineTo(0.16, 0.44);
+    sh.lineTo(0.11, 1.08); sh.lineTo(-0.11, 1.08);
+    sh.lineTo(-0.16, 0.44); sh.lineTo(-0.32, 0.24);
+    sh.closePath();
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.025, bevelSegments: 1 });
+    geo.translate(0, 0, -len / 2);
+    if (!alongZ) geo.rotateY(Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, this.mats.concrete);
+    mesh.position.set(x, 0, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.root.add(mesh);
+    this.shootables.push(mesh);
+
+    const wX = alongZ ? 0.68 : len;
+    const wZ = alongZ ? len : 0.68;
+    this.colliders.push({ minX: x - wX / 2, maxX: x + wX / 2, minZ: z - wZ / 2, maxZ: z + wZ / 2, maxY: 1.12 });
+    this.lightBlockers.push({ minX: x - wX / 2, maxX: x + wX / 2, minY: 0, maxY: 1.10, minZ: z - wZ / 2, maxZ: z + wZ / 2 });
+  }
+
+  // Stacked sculpted burlap sandbag bunker wall (breaks up flat roadblocks!)
+  _addSandbagWall(x, z, cols = 4, alongZ = false) {
+    const grp = new THREE.Group();
+    grp.position.set(x, 0, z);
+    if (alongZ) grp.rotation.y = Math.PI / 2;
+    const bagGeo = new THREE.CapsuleGeometry(0.14, 0.34, 5, 8);
+    bagGeo.rotateZ(Math.PI / 2);
+    for (let row = 0; row < 3; row++) {
+      const count = cols - (row === 2 ? 1 : 0);
+      for (let c = 0; c < count; c++) {
+        const bag = new THREE.Mesh(bagGeo, this.mats.sandbag);
+        bag.scale.set(1.0, 0.72, 1.15);
+        bag.position.set((c - (count - 1) * 0.5) * 0.54 + (row % 2) * 0.08, 0.11 + row * 0.19, (row % 2 - 0.5) * 0.04);
+        bag.rotation.y = Math.sin(c * 2.1 + row) * 0.08;
+        bag.castShadow = true;
+        bag.receiveShadow = true;
+        grp.add(bag);
+      }
+    }
+    this.root.add(grp);
+    const wX = alongZ ? 0.55 : cols * 0.56;
+    const wZ = alongZ ? cols * 0.56 : 0.55;
+    this.colliders.push({ minX: x - wX / 2, maxX: x + wX / 2, minZ: z - wZ / 2, maxZ: z + wZ / 2, maxY: 0.75 });
+  }
+
+  // Sloped-top rusted steel alley dumpster with open/tilted lid
+  _addDumpster(x, z, rotY = 0) {
+    const grp = new THREE.Group();
+    grp.position.set(x, 0, z);
+    grp.rotation.y = rotY;
+    const sh = new THREE.Shape();
+    sh.moveTo(-0.56, 0.10); sh.lineTo(0.56, 0.10);
+    sh.lineTo(0.64, 1.05); sh.lineTo(-0.62, 1.24);
+    sh.closePath();
+    const bodyGeo = new THREE.ExtrudeGeometry(sh, { depth: 1.75, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.025, bevelSegments: 1 });
+    bodyGeo.translate(0, 0, -0.875);
+    const body = new THREE.Mesh(bodyGeo, this.mats.dumpster);
+    body.castShadow = true; body.receiveShadow = true;
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.07, 1.82), this.mats.tireRubber);
+    lid.position.set(0.0, 1.18, 0);
+    lid.rotation.z = -0.15;
+    grp.add(body, lid);
+    this.root.add(grp);
+    this.shootables.push(body);
+    this.colliders.push({ minX: x - 0.85, maxX: x + 0.85, minZ: z - 0.95, maxZ: z + 0.95, maxY: 1.25 });
+    this.lightBlockers.push({ minX: x - 0.75, maxX: x + 0.75, minY: 0.1, maxY: 1.22, minZ: z - 0.85, maxZ: z + 0.85 });
+  }
+
+  _buildClaustrophobicProps() {
+    // 1. Tall Oppressive NMRiH Quarantine Concrete & Corrugated Alley Walls + Chain-Link Fence Toppers!
+    const alleyWalls = [
+      // Inner core tight corridors & sightline blockers
+      [-4.6, -22, 0.28, 2.4, 8.5, this.mats.concrete, true],
+      [4.6, -22, 0.28, 2.4, 8.5, this.mats.concrete, true],
+      [-4.6, 17, 0.28, 2.5, 6.5, this.mats.rust, true],
+      [4.6, 17, 0.28, 2.5, 6.5, this.mats.rust, true],
+      [-19.5, -20, 5.4, 2.3, 0.28, this.mats.concrete, true],
+      [19.5, 19, 5.4, 2.3, 0.28, this.mats.concrete, true],
+
+      // Outer NMRiH Quarantine Alley Corridor Walls
+      [-43.2, -7.5, 0.32, 2.7, 12.0, this.mats.concrete, true],
+      [-36.8, -7.5, 0.30, 2.6, 10.0, this.mats.rust, false],
+      [43.2, -5.5, 0.32, 2.7, 12.0, this.mats.concrete, true],
+      [36.8, 5.5, 0.30, 2.6, 11.0, this.mats.darkWood, false],
+      [-37.5, 31.5, 0.30, 2.6, 10.0, this.mats.rust, true],
+      [37.5, 31.5, 0.30, 2.6, 10.0, this.mats.concrete, true],
+      [-23.5, -42.5, 11.0, 2.7, 0.32, this.mats.concrete, true],
+      [18.5, -42.5, 13.0, 2.7, 0.32, this.mats.rust, true],
+      [-14.5, 42.5, 11.5, 2.6, 0.32, this.mats.concrete, true],
+      [14.5, 42.5, 11.5, 2.6, 0.32, this.mats.darkWood, false],
+      [-55.0, -4.5, 9.5, 2.7, 0.32, this.mats.concrete, true],
+      [55.0, -14.0, 10.0, 2.7, 0.32, this.mats.rust, true]
+    ];
+    for (const [ax, az, aw, ah, ad, mat, hasChainTop] of alleyWalls) {
+      this._addBox(aw, ah, ad, ax, ah / 2, az, mat, true, true, true);
+      if (hasChainTop) {
+        // Galvanized chain-link quarantine fence extension + steel top rail above concrete wall!
+        const alongZ = ad > aw;
+        const span = alongZ ? ad : aw;
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(span, 1.05), this.mats.chainlink);
+        mesh.position.set(ax, ah + 0.52, az);
+        if (alongZ) mesh.rotation.y = Math.PI / 2;
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(alongZ ? 0.06 : span, 0.06, alongZ ? span : 0.06), this.mats.metalDark);
+        rail.position.set(ax, ah + 1.04, az);
+        this.root.add(mesh, rail);
+      }
+    }
+
+    // Sculpted Trapezoidal Concrete Jersey Barriers & Burlap Sandbag Checkpoints!
+    const barriers = [
+      [-1.35, -7.5, 2.15, false], [1.35, 13.5, 2.15, false],
+      [-14.5, -1.75, 2.2, true], [14.5, 1.75, 2.2, true],
+      [-38.8, 2.8, 2.2, false], [38.8, -2.8, 2.2, false],
+      [-1.35, 37.5, 2.3, false], [1.35, -37.5, 2.3, false],
+      [-41.2, -37.5, 2.3, false], [41.2, 37.5, 2.3, false],
+      [-51.5, 1.5, 2.25, true], [51.5, -1.5, 2.25, true]
+    ];
+    for (const [bx, bz, blen, alongZ] of barriers) {
+      this._addJerseyBarrier(bx, bz, blen, alongZ);
+    }
+
+    // Sandbag stacks & rusted alley dumpsters adding rich realistic street clutter!
+    this._addSandbagWall(1.4, -7.8, 3, false);
+    this._addSandbagWall(-1.4, 13.8, 3, false);
+    this._addSandbagWall(-38.8, -3.2, 3, false);
+    this._addSandbagWall(38.8, 3.2, 3, false);
+
+    this._addDumpster(-5.3, -4.8, 0.06);
+    this._addDumpster(5.3, 4.6, Math.PI - 0.08);
+    this._addDumpster(-22.8, 22.8, 0.04);
+    this._addDumpster(22.8, -18.8, Math.PI + 0.05);
+    this._addDumpster(-42.5, -22.0, 0.12);
+    this._addDumpster(42.5, 12.2, Math.PI - 0.05);
+
+    // Creepy NMRiH quarantine graffiti on alley walls & checkpoints
+    this._addWallGraffiti('STAY IN', 'THE LIGHT', -4.43, 1.55, -21, Math.PI / 2);
+    this._addWallGraffiti('IT IS', 'WATCHING', 4.43, 1.55, 17, -Math.PI / 2);
+    this._addWallGraffiti('QUARANTINE', 'SECTOR 4', -43.0, 1.65, -7.5, Math.PI / 2);
+    this._addWallGraffiti('AIM FOR', 'THE HEAD', 43.0, 1.65, -5.5, -Math.PI / 2);
+    this._addWallGraffiti('NO WAY OUT', 'STAY TOGETHER', -14.5, 1.6, 42.3, Math.PI);
+    this._addWallGraffiti('DEAD ZONE', 'TURN BACK', 18.5, 1.6, -42.3, 0);
+
+    // 2. Detailed Central Stone Well (with timber roof, winch roller & bucket!) + Quarantine Warning Sign
+    const well = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 1.12, 1.05, 18), this.mats.stone);
+    well.position.set(3.4, 0.52, -3.4);
+    well.castShadow = true; well.receiveShadow = true;
+    const wellRim = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.10, 8, 18), this.mats.concrete);
+    wellRim.rotation.x = Math.PI / 2; wellRim.position.set(3.4, 1.06, -3.4);
+    const wellPostL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.55, 0.11), this.mats.darkWood);
+    wellPostL.position.set(2.58, 1.75, -3.4);
+    const wellPostR = wellPostL.clone(); wellPostR.position.x = 4.22;
+    const wellAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.7, 10), this.mats.darkWood);
+    wellAxle.rotation.z = Math.PI / 2; wellAxle.position.set(3.4, 1.68, -3.4);
+    const wellRoofL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 1.45), this.mats.roof);
+    wellRoofL.position.set(2.94, 2.58, -3.4); wellRoofL.rotation.z = 0.55;
+    const wellRoofR = wellRoofL.clone(); wellRoofR.position.x = 3.86; wellRoofR.rotation.z = -0.55;
+    this.root.add(well, wellRim, wellPostL, wellPostR, wellAxle, wellRoofL, wellRoofR);
+    this.colliders.push({ minX: 2.3, maxX: 4.5, minZ: -4.5, maxZ: -2.3, maxY: 2.7 });
+
+    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.4, 10), this.mats.darkWood);
+    sp.position.set(-3.4, 1.2, -3.4);
+    const signBoard = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.15, 0.09), this.mats.sign);
+    signBoard.position.set(-3.4, 1.95, -3.4);
+    signBoard.rotation.y = Math.PI * 0.25;
+    this.root.add(sp, signBoard);
+    this.colliders.push({ minX: -3.7, maxX: -3.1, minZ: -3.7, maxZ: -3.1, maxY: 2.4 });
+
+    // 3. Utility Poles + Crossarms + Dead Streetlamp Hoods + Overhead Power Lines
+    const nsPoles = [[-3.1, -56], [-3.1, -38], [-3.1, -24], [-3.1, -9], [-3.1, 7], [-3.1, 22], [-3.1, 38], [-3.1, 56]];
+    for (const [px, pz] of nsPoles) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 6.6, 12), this.mats.bark);
+      pole.position.set(px, 3.3, pz);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.12), this.mats.darkWood);
+      arm.position.set(px, 6.1, pz);
+      // Curved dead blackout streetlight arm & metal hood overhanging the street
+      const lampArm = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 1.35, 8), this.mats.metalDark);
+      lampArm.rotation.z = -1.22; lampArm.position.set(px + 0.62, 5.75, pz);
+      const lampHood = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.16, 10), this.mats.rust);
+      lampHood.position.set(px + 1.24, 5.52, pz);
+      this.root.add(pole, arm, lampArm, lampHood);
+      this.colliders.push({ minX: px - 0.22, maxX: px + 0.22, minZ: pz - 0.22, maxZ: pz + 0.22, maxY: 6.6 });
+    }
+    for (let i = 0; i < nsPoles.length - 1; i++) {
+      const a = nsPoles[i], b = nsPoles[i + 1];
+      this._addPowerCable(new THREE.Vector3(a[0] - 0.55, 6.15, a[1]), new THREE.Vector3(b[0] - 0.55, 6.15, b[1]));
+      this._addPowerCable(new THREE.Vector3(a[0] + 0.55, 6.15, a[1]), new THREE.Vector3(b[0] + 0.55, 6.15, b[1]));
+    }
+
+    const ewPoles = [[-54, -3.1], [-36, -3.1], [-18, -3.1], [18, -3.1], [36, -3.1], [54, -3.1]];
+    for (const [px, pz] of ewPoles) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 6.6, 12), this.mats.bark);
+      pole.position.set(px, 3.3, pz);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.6), this.mats.darkWood);
+      arm.position.set(px, 6.1, pz);
+      this.root.add(pole, arm);
+      this.colliders.push({ minX: px - 0.22, maxX: px + 0.22, minZ: pz - 0.22, maxZ: pz + 0.22, maxY: 6.6 });
+    }
+    for (let i = 0; i < ewPoles.length - 1; i++) {
+      if (i === 2) continue;
+      const a = ewPoles[i], b = ewPoles[i + 1];
+      this._addPowerCable(new THREE.Vector3(a[0], 6.15, a[1] - 0.5), new THREE.Vector3(b[0], 6.15, b[1] - 0.5));
+    }
+
+    this.sparkLight = this._addVirtualLight(0x7cc4ff, 0, 12, 1.8, -3.1, 5.2, -9);
+
+    // 4. Sculpted Non-Boxy Wrecked Vehicles Blocking Narrow Quarantine Streets!
+    this._addWreckedVehicle(7.4, 1.4, false, 'pickup');       // Inner East lane pickup
+    this._addWreckedVehicle(21.4, -4.5, true, 'ambulance');   // Abandoned ambulance near Clinic & Pharmacy!
+    this._addWreckedVehicle(-40.8, -16.5, true, 'police');    // Police cruiser outside Oakhaven Precinct!
+    this._addWreckedVehicle(0.8, 49.5, true, 'police');       // Police barricade in South Quarantine Ave!
+    this._addWreckedVehicle(-26.5, 38.2, false, 'van');       // Cargo van choking South-West ring lane!
+    this._addWreckedVehicle(39.4, 24.0, true, 'van');         // Delivery van near Quarantine Depot!
+    this._addWreckedVehicle(14.0, -38.4, false, 'pickup');    // Wrecked truck in North ring alley!
+    // Outer district roadblocks (188m expanded sectors!)
+    this._addWreckedVehicle(-66.5, -6.5, true, 'police');
+    this._addWreckedVehicle(66.5, 6.5, true, 'ambulance');
+    this._addWreckedVehicle(-6.5, -66.5, false, 'van');
+    this._addWreckedVehicle(6.5, 66.5, false, 'pickup');
+    this._addDumpster(-68.8, -21.5, 0.05);
+    this._addDumpster(68.8, 21.5, Math.PI);
+    this._addSandbagWall(-67.0, 4.0, 4, false);
+    this._addSandbagWall(67.0, -4.0, 4, false);
+
+    // 5. Tall Oppressive Poured Concrete Quarantine Perimeter Wall + Dense Gnarled Forest Wall!
+    const B = this.worldRadius;
+    for (let i = -B; i <= B; i += 10) {
+      const segW = Math.min(10, B - i + 5);
+      this._addBox(segW, 3.8, 0.36, i, 1.9, -B, this.mats.concrete, true, true);
+      this._addBox(segW, 3.8, 0.36, i, 1.9, B, this.mats.concrete, true, true);
+      this._addBox(0.36, 3.8, segW, -B, 1.9, i, this.mats.concrete, true, true);
+      this._addBox(0.36, 3.8, segW, B, 1.9, i, this.mats.concrete, true, true);
+    }
+
+    for (let a = 0; a < 56; a++) {
+      const ang = (a / 56) * Math.PI * 2;
+      const rad = B - 1.5 + (a % 2) * 3.5;
+      this._buildOrganicTree(Math.cos(ang) * rad, Math.sin(ang) * rad, 1.1 + (a % 3) * 0.22);
+    }
+    const alleyTrees = [
+      [-19.5, -12, 0.95], [19.5, -14, 1.0], [-20.5, 22, 1.0], [22.5, 16, 0.95],
+      [-9, -24, 0.9], [10, -24, 1.0], [-48, -46, 1.1], [48, -46, 1.1],
+      [-52, 46, 1.05], [52, 46, 1.05], [27, 29, 0.95], [-28, -46, 1.0],
+      [-58, -58, 1.15], [58, -58, 1.1], [-58, 58, 1.1], [58, 58, 1.15]
+    ];
+    for (const [tx, tz, sc] of alleyTrees) this._buildOrganicTree(tx, tz, sc);
+  }
+
+  // =========================================================================
+  // MAP 2: ST. JUDE BLACKOUT HOSPITAL — Expanded 188m Medical Complex
+  // =========================================================================
+  _addHospitalGurney(x, z, rotY = 0) {
+    const grp = new THREE.Group();
+    grp.position.set(x, 0, z);
+    grp.rotation.y = rotY;
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.08, 0.78), this.mats.metalDark);
+    frame.position.y = 0.76;
+    const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.14, 0.74), this.mats.hospWall);
+    mattress.position.y = 0.87;
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.10, 0.56), this.mats.plaster);
+    pillow.position.set(0.68, 0.97, 0);
+    const railL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 0.04), this.mats.metalDark);
+    railL.position.set(0, 1.04, 0.39);
+    const railR = railL.clone(); railR.position.z = -0.39;
+    grp.add(frame, mattress, pillow, railL, railR);
+    for (const [lx, lz] of [[-0.82, -0.32], [0.82, -0.32], [-0.82, 0.32], [0.82, 0.32]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.74, 8), this.mats.metalDark);
+      leg.position.set(lx, 0.37, lz);
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.035, 8), this.mats.tireRubber);
+      wheel.rotation.x = Math.PI / 2; wheel.position.set(lx, 0.055, lz);
+      grp.add(leg, wheel);
+    }
+    // Tall stainless IV drip pole at headboard
+    const ivPole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 1.85, 8), this.mats.metalDark);
+    ivPole.position.set(0.96, 0.92, 0.42);
+    const ivArm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.02), this.mats.metalDark);
+    ivArm.position.set(0.96, 1.84, 0.42);
+    grp.add(ivPole, ivArm);
+    this.root.add(grp);
+    const alongZ = Math.abs(Math.sin(rotY)) > 0.5;
+    const hx = alongZ ? 0.48 : 1.02;
+    const hz = alongZ ? 1.02 : 0.48;
+    this.colliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, maxY: 1.05 });
+    this.lightBlockers.push({ minX: x - hx, maxX: x + hx, minY: 0.4, maxY: 1.0, minZ: z - hz, maxZ: z + hz });
+  }
+
+  _buildHospitalMap() {
+    // Matte dark hospital tarmac & poured concrete courtyard (ZERO floor shine!)
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.hospGround);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.root.add(ground);
+    this.shootables.push(ground);
+
+    const addWalk = (w, d, x, z, y = 0.02) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.mats.hospFloor);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+    // Claustrophobic hospital concrete corridors & outer ambulance ring drives (188m x 188m, ZERO z-fighting!)
+    addWalk(4.6, 184, 0, 0, 0.016);
+    addWalk(184, 4.6, 0, 0, 0.024);
+    addWalk(3.4, 130, -19.5, 0, 0.016);
+    addWalk(3.4, 130, 19.5, 0, 0.016);
+    addWalk(4.0, 174, -40, 0, 0.016);
+    addWalk(4.0, 174, 40, 0, 0.016);
+    addWalk(174, 4.0, 0, -39, 0.024);
+    addWalk(174, 4.0, 0, 39, 0.024);
+    addWalk(3.8, 174, -67, 0, 0.016);
+    addWalk(3.8, 174, 67, 0, 0.016);
+    addWalk(174, 3.8, 0, -67, 0.024);
+    addWalk(174, 3.8, 0, 67, 0.024);
+    addWalk(3.2, 176, -86, 0, 0.016);
+    addWalk(3.2, 176, 86, 0, 0.016);
+    addWalk(176, 3.2, 0, -86, 0.024);
+    addWalk(176, 3.2, 0, 86, 0.024);
+
+    // Overhead concrete skybridge awnings connecting wings (adds claustrophobic hospital ceiling feel!)
+    const addSkybridge = (w, d, x, z, y = 3.95) => {
+      this._addBox(w, 0.34, d, x, y, z, this.mats.concrete, false, true, true);
+      for (const sx of [-w / 2 + 0.25, w / 2 - 0.25]) {
+        for (const sz of [-d / 2 + 0.25, d / 2 - 0.25]) {
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(0.32, y, 0.32), this.mats.concrete);
+          pil.position.set(x + sx, y / 2, z + sz);
+          this.root.add(pil);
+        }
+      }
+    };
+    addSkybridge(5.2, 6.4, 0, -12.5, 4.05);
+    addSkybridge(5.2, 6.4, 0, 10.5, 4.05);
+    addSkybridge(6.2, 4.8, -19.5, 0, 4.05);
+    addSkybridge(6.2, 4.8, 19.5, 0, 4.05);
+    addSkybridge(5.4, 6.2, -67, 0, 4.05);
+    addSkybridge(5.4, 6.2, 67, 0, 4.05);
+
+    const hw = { extMat: this.mats.hospWall, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const cw = { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+
+    // 25 Pitch-Black Medical Wings (same logical mission IDs so ALL 8 missions work seamlessly!)
+    this._buildHouse({ ...hw, id: 'cottage', name: 'ER TRIAGE WARD', x: -10.5, z: -13, w: 9.6, d: 8.6, h: 3.7, doorSide: 'E', lightType: 'none', graffiti: ['CODE BLACK', 'EVACUATE'] });
+    this._buildHouse({ ...cw, id: 'millers', name: 'RADIOLOGY WING', x: -28.5, z: -4, w: 9.8, d: 8.8, h: 3.8, doorSide: 'E', lightType: 'none', graffiti: ['RADIATION', 'KEEP OUT'] });
+    this._buildHouse({ ...hw, id: 'store', name: 'HOSPITAL PHARMACY', x: -10.8, z: 9.5, w: 9.8, d: 8.6, h: 3.65, doorSide: 'E', lightType: 'none', graffiti: ['NO MEDS', 'LOOTED'] });
+    this._buildHouse({ ...hw, id: 'cabin', name: 'PEDIATRICS WARD', x: -14.5, z: 26, w: 9.2, d: 8.0, h: 3.65, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...hw, id: 'clinic', name: 'ICU COMMAND UNIT', x: 11.2, z: -12.5, w: 10.4, d: 8.8, h: 3.8, doorSide: 'W', lightType: 'clinic', graffiti: ['BIOHAZARD', 'LEVEL 4'] });
+    this._buildHouse({ ...cw, id: 'redshack', name: 'PATHOLOGY MORGUE', x: 10.6, z: 9.2, w: 8.8, d: 8.0, h: 3.6, doorSide: 'W', lightType: 'red', graffiti: ['BODIES', 'MOVING'] });
+    this._buildHouse({ ...hw, id: 'se_house', name: 'QUARANTINE WARD B', x: 15.5, z: 26, w: 9.8, d: 8.4, h: 3.75, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...cw, id: 'barn', name: 'SURGICAL THEATER', x: 0, z: -30, w: 12.2, d: 9.4, h: 4.3, doorSide: 'S', lightType: 'none', graffiti: ['OR-3', 'LOCKED'] });
+    this._buildHouse({ ...cw, id: 'chapel', name: 'HOSPITAL CHAPEL', x: 27.5, z: -27, w: 11.2, d: 12.0, h: 4.5, doorSide: 'W', lightType: 'candle', graffiti: ['PRAY FOR', 'MERCY'] });
+
+    // Mid St. Jude Complex Annexes
+    this._buildHouse({ ...hw, id: 'motel', name: 'NURSES DORM', x: -31, z: 13.5, w: 11.4, d: 9.2, h: 3.8, doorSide: 'E', lightType: 'none', graffiti: ['DO NOT', 'BREATHE'] });
+    this._buildHouse({ ...cw, id: 'safehouse', name: 'SECURITY DISPATCH', x: -31, z: 48.5, w: 10.6, d: 9.0, h: 3.7, doorSide: 'N', lightType: 'warm', graffiti: ['HOLD THE', 'LOBBY'] });
+    this._buildHouse({ ...cw, id: 'precinct', name: 'AMBULANCE GARAGE', x: -49.5, z: -26.5, w: 12.0, d: 10.2, h: 4.2, doorSide: 'E', lightType: 'clinic', graffiti: ['TRIAGE', 'FAILED'] });
+    this._buildHouse({ ...cw, id: 'garage', name: 'BOILER & LAUNDRY', x: -51, z: 15, w: 11.2, d: 10.0, h: 4.3, doorSide: 'E', lightType: 'none', graffiti: ['POWER', 'DEAD'] });
+    this._buildHouse({ ...hw, id: 'pharmacy', name: 'BLOOD BANK', x: 31, z: -9.5, w: 9.8, d: 8.6, h: 3.65, doorSide: 'W', lightType: 'none', graffiti: ['CONTAMINATED', 'SAMPLES'] });
+    this._buildHouse({ ...cw, id: 'warehouse', name: 'BIO-STORAGE ANNEX', x: 49.5, z: 16.5, w: 12.8, d: 11.0, h: 4.5, doorSide: 'W', lightType: 'red', graffiti: ['SECTOR 4', 'SEALED'] });
+    this._buildHouse({ ...hw, id: 'school', name: 'ADMINISTRATION WING', x: -14, z: -51, w: 13.0, d: 9.8, h: 4.1, doorSide: 'S', lightType: 'none', graffiti: ['NO HELP', 'COMING'] });
+    this._buildHouse({ ...hw, id: 'apartments', name: 'OUTPATIENT CLINIC', x: 32, z: 49, w: 11.4, d: 9.6, h: 4.1, doorSide: 'N', lightType: 'none', graffiti: ['INFECTED', 'INSIDE'] });
+
+    // Expanded Far-Outer Hospital Wings (8 Brand-New Medical Facilities!)
+    this._buildHouse({ ...cw, id: 'firestation', name: 'HELIPAD CONTROL', x: -76, z: -26, w: 12.2, d: 10.6, h: 4.3, doorSide: 'E', lightType: 'red', graffiti: ['CHOPPER', 'DOWN'] });
+    this._buildHouse({ ...hw, id: 'lumbermill', name: 'TRAUMA WING C', x: 24, z: -77, w: 13.4, d: 10.4, h: 4.2, doorSide: 'S', lightType: 'none', graffiti: ['LOCKDOWN', 'SECTOR C'] });
+    this._buildHouse({ ...cw, id: 'postoffice', name: 'MEDICAL RECORDS', x: -76, z: 24, w: 11.4, d: 9.8, h: 3.9, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...hw, id: 'diner', name: 'HOSPITAL CAFETERIA', x: 76, z: -24, w: 11.8, d: 9.8, h: 3.9, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...cw, id: 'waterworks', name: 'OXYGEN TANK PLANT', x: 76, z: 26, w: 12.4, d: 10.4, h: 4.4, doorSide: 'W', lightType: 'none', graffiti: ['FLAMMABLE', 'GAS'] });
+    this._buildHouse({ ...cw, id: 'funeralhome', name: 'QUARANTINE CREMATORIUM', x: -24, z: -77, w: 12.0, d: 10.2, h: 4.4, doorSide: 'S', lightType: 'candle', graffiti: ['INCINERATOR', 'FULL'] });
+    this._buildHouse({ ...hw, id: 'hardware', name: 'PSYCHIATRIC WING', x: -24, z: 77, w: 12.2, d: 10.0, h: 4.1, doorSide: 'N', lightType: 'none', graffiti: ['DO NOT', 'UNLOCK'] });
+    this._buildHouse({ ...cw, id: 'busdepot', name: 'EMERGENCY MOTOR POOL', x: 24, z: 77, w: 13.0, d: 10.2, h: 4.5, doorSide: 'N', lightType: 'none' });
+
+    // Backup Hospital Generator, Distress Radio Mast & ICU Upload Terminal
+    this._buildSubstationAndTower();
+
+    // Hospital Quarantine Walls + Chain-Link Biohazard Perimeter + Gurneys + Ambulances!
+    const walls = [
+      [-4.8, -22, 0.30, 2.5, 8.2, this.mats.concrete, true],
+      [4.8, -22, 0.30, 2.5, 8.2, this.mats.concrete, true],
+      [-4.8, 17, 0.30, 2.5, 6.2, this.mats.concrete, true],
+      [4.8, 17, 0.30, 2.5, 6.2, this.mats.concrete, true],
+      [-43.2, -7.5, 0.32, 2.8, 12.0, this.mats.concrete, true],
+      [43.2, -5.5, 0.32, 2.8, 12.0, this.mats.concrete, true],
+      [-23.5, -42.5, 11.0, 2.7, 0.32, this.mats.concrete, true],
+      [18.5, -42.5, 13.0, 2.7, 0.32, this.mats.concrete, true],
+      [-14.5, 42.5, 11.5, 2.7, 0.32, this.mats.concrete, true],
+      [14.5, 42.5, 11.5, 2.7, 0.32, this.mats.concrete, true]
+    ];
+    for (const [ax, az, aw, ah, ad, mat, hasChainTop] of walls) {
+      this._addBox(aw, ah, ad, ax, ah / 2, az, mat, true, true, true);
+      if (hasChainTop) {
+        const alongZ = ad > aw;
+        const span = alongZ ? ad : aw;
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(span, 1.1), this.mats.chainlink);
+        mesh.position.set(ax, ah + 0.55, az);
+        if (alongZ) mesh.rotation.y = Math.PI / 2;
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(alongZ ? 0.06 : span, 0.06, alongZ ? span : 0.06), this.mats.metalDark);
+        rail.position.set(ax, ah + 1.1, az);
+        this.root.add(mesh, rail);
+      }
+    }
+
+    // Abandoned hospital gurneys scattered through blackout hallways & triage courtyard!
+    this._addHospitalGurney(-2.8, -5.8, 0.14);
+    this._addHospitalGurney(3.1, 4.4, Math.PI / 2 - 0.12);
+    this._addHospitalGurney(-16.2, -2.5, 0.22);
+    this._addHospitalGurney(16.8, -2.2, -0.18);
+    this._addHospitalGurney(2.6, -18.5, Math.PI / 2 + 0.08);
+    this._addHospitalGurney(-19.8, 14.5, 0.08);
+    this._addHospitalGurney(19.6, 15.8, -0.25);
+    this._addHospitalGurney(-38.5, 6.2, Math.PI / 2);
+    this._addHospitalGurney(38.5, -14.0, Math.PI / 2);
+
+    // Wrecked Quarantine Ambulances & Police Cruisers blocking hospital drive!
+    this._addWreckedVehicle(8.2, 1.5, false, 'ambulance');
+    this._addWreckedVehicle(-14.5, 1.5, false, 'ambulance');
+    this._addWreckedVehicle(21.4, -5.2, true, 'ambulance');
+    this._addWreckedVehicle(-40.8, -16.5, true, 'ambulance');
+    this._addWreckedVehicle(0.8, 49.5, true, 'police');
+    this._addWreckedVehicle(-26.5, 38.2, false, 'police');
+    this._addWreckedVehicle(39.4, 24.0, true, 'ambulance');
+    this._addWreckedVehicle(14.0, -38.4, false, 'van');
+
+    // Biohazard checkpoints: Jersey barriers, sandbags & medical waste dumpsters
+    for (const [bx, bz, blen, alongZ] of [
+      [-1.4, -7.8, 2.2, false], [1.4, 13.8, 2.2, false],
+      [-38.8, 2.8, 2.2, false], [38.8, -2.8, 2.2, false],
+      [-1.4, 37.5, 2.3, false], [1.4, -37.5, 2.3, false]
+    ]) this._addJerseyBarrier(bx, bz, blen, alongZ);
+    this._addSandbagWall(1.4, -8.2, 3, false);
+    this._addSandbagWall(-1.4, 14.2, 3, false);
+    this._addDumpster(-5.3, -4.8, 0.04);
+    this._addDumpster(5.3, 4.6, Math.PI);
+    this._addDumpster(-22.8, 22.8, 0.06);
+    this._addDumpster(22.8, -18.8, Math.PI);
+
+    this._addWallGraffiti('ST. JUDE', 'QUARANTINE', -4.62, 1.65, -21, Math.PI / 2);
+    this._addWallGraffiti('MORGUE', 'BREACHED', 4.62, 1.65, 17, -Math.PI / 2);
+    this._addWallGraffiti('DO NOT', 'TURN OFF LIGHT', -43.0, 1.65, -7.5, Math.PI / 2);
+
+    // Sparking broken hospital conduit light
+    this.sparkLight = this._addVirtualLight(0x64e2b8, 0, 13, 1.8, 0, 3.6, -12.5);
+
+    // Tall Concrete Hospital Compound Perimeter Wall
+    const B = this.worldRadius;
+    for (let i = -B; i <= B; i += 10) {
+      const segW = Math.min(10, B - i + 5);
+      this._addBox(segW, 4.2, 0.38, i, 2.1, -B, this.mats.concrete, true, true);
+      this._addBox(segW, 4.2, 0.38, i, 2.1, B, this.mats.concrete, true, true);
+      this._addBox(0.38, 4.2, segW, -B, 2.1, i, this.mats.concrete, true, true);
+      this._addBox(0.38, 4.2, segW, B, 2.1, i, this.mats.concrete, true, true);
+    }
+    for (let a = 0; a < 28; a++) {
+      const ang = (a / 28) * Math.PI * 2;
+      const rad = B - 1.8;
+      this._buildOrganicTree(Math.cos(ang) * rad, Math.sin(ang) * rad, 1.0 + (a % 2) * 0.25);
+    }
+  }
+
+  // =========================================================================
+  // MAP 3: IRONWORKS HARBOR DOCKS — Corrugated Container Yard & Silos
+  // =========================================================================
+  _addShippingContainer(x, z, alongZ = false, matKey = 'containerRed', doubleStack = false) {
+    const mat = this.mats[matKey] || this.mats.containerRed;
+    const L = 6.2;
+    const W = 2.48;
+    const H = 2.62;
+    const wX = alongZ ? W : L;
+    const wZ = alongZ ? L : W;
+    const levels = doubleStack ? 2 : 1;
+
+    for (let lv = 0; lv < levels; lv++) {
+      const cy = H / 2 + lv * H;
+      const box = this._addBox(wX, H, wZ, x, cy, z, mat, lv === 0, true, true);
+      // Heavy steel corner castings + vertical door lock bars for non-poly realism!
+      const frameGrp = new THREE.Group();
+      frameGrp.position.set(x, cy, z);
+      if (alongZ) frameGrp.rotation.y = Math.PI / 2;
+      for (const sx of [-L / 2 + 0.08, L / 2 - 0.08]) {
+        for (const sz of [-W / 2 + 0.08, W / 2 - 0.08]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, H + 0.02, 0.18), this.mats.metalDark);
+          post.position.set(sx, 0, sz);
+          frameGrp.add(post);
+        }
+      }
+      // Cargo door locking bars at front end
+      for (const bz of [-0.42, -0.14, 0.14, 0.42]) {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, H - 0.28, 6), this.mats.metalDark);
+        bar.position.set(L / 2 + 0.03, 0, bz);
+        frameGrp.add(bar);
+      }
+      this.root.add(frameGrp);
+      if (lv > 0) {
+        // Upper container still blocks upward flashlight beams!
+        this.lightBlockers.push({
+          minX: x - wX / 2, maxX: x + wX / 2,
+          minY: lv * H, maxY: (lv + 1) * H,
+          minZ: z - wZ / 2, maxZ: z + wZ / 2
+        });
+      }
+    }
+  }
+
+  _addFuelSilo(x, z, r = 2.6, h = 7.4) {
+    const grp = new THREE.Group();
+    grp.position.set(x, 0, z);
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 20), this.mats.rust);
+    tank.position.y = h / 2 + 0.45;
+    tank.castShadow = true; tank.receiveShadow = true;
+    const dome = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r * 1.02, 0.65, 20), this.mats.metalDark);
+    dome.position.y = h + 0.75;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.28, r + 0.35, 0.45, 20), this.mats.concrete);
+    base.position.y = 0.225;
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.03, r + 0.03, 0.42, 20), this.mats.containerOchre);
+    stripe.position.y = h * 0.68;
+    // Steel access ladder along silo side
+    const lad = new THREE.Mesh(new THREE.BoxGeometry(0.38, h, 0.08), this.mats.metalDark);
+    lad.position.set(0, h / 2 + 0.45, r + 0.06);
+    grp.add(tank, dome, base, stripe, lad);
+    this.root.add(grp);
+    this.shootables.push(tank);
+    this.colliders.push({ minX: x - r - 0.15, maxX: x + r + 0.15, minZ: z - r - 0.15, maxZ: z + r + 0.15, maxY: h + 1 });
+    this.lightBlockers.push({ minX: x - r, maxX: x + r, minY: 0, maxY: h + 1, minZ: z - r, maxZ: z + r });
+  }
+
+  _buildIndustrialMap() {
+    // Matte dark dockyard asphalt & concrete piers (ZERO floor shine!)
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.dockAsphalt);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.root.add(ground);
+    this.shootables.push(ground);
+
+    const addApron = (w, d, x, z, y = 0.02) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.mats.concrete);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+    addApron(4.8, 184, 0, 0, 0.016);
+    addApron(184, 4.8, 0, 0, 0.024);
+    addApron(3.6, 130, -20, 0, 0.016);
+    addApron(3.6, 130, 20, 0, 0.016);
+    addApron(4.0, 174, -40, 0, 0.016);
+    addApron(4.0, 174, 40, 0, 0.016);
+    addApron(174, 4.0, 0, -39, 0.024);
+    addApron(174, 4.0, 0, 39, 0.024);
+    addApron(3.8, 174, -67, 0, 0.016);
+    addApron(3.8, 174, 67, 0, 0.016);
+    addApron(174, 3.8, 0, -67, 0.024);
+    addApron(174, 3.8, 0, 67, 0.024);
+    addApron(3.2, 176, -86, 0, 0.016);
+    addApron(3.2, 176, 86, 0, 0.016);
+    addApron(176, 3.2, 0, -86, 0.024);
+    addApron(176, 3.2, 0, 86, 0.024);
+
+    const steelB = { extMat: this.mats.containerBlue, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const steelR = { extMat: this.mats.containerRed, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const steelO = { extMat: this.mats.containerOlive, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const concB = { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+
+    // 25 Pitch-Black Enterable Dockyard Buildings & Open Container Offices (all 8 missions compatible!)
+    this._buildHouse({ ...steelB, id: 'cottage', name: 'CONTAINER BAY A', x: -10.5, z: -13, w: 9.4, d: 8.2, h: 3.6, doorSide: 'E', lightType: 'none', graffiti: ['SHIPPING', 'BLOCKED'] });
+    this._buildHouse({ ...steelO, id: 'millers', name: 'DOCKYARD TOOLSHED', x: -28.5, z: -4, w: 9.6, d: 8.6, h: 3.7, doorSide: 'E', lightType: 'none', graffiti: ['NO POWER', 'DOCK 4'] });
+    this._buildHouse({ ...concB, id: 'store', name: 'CUSTOMS CHECKPOINT', x: -10.8, z: 9.5, w: 9.8, d: 8.6, h: 3.7, doorSide: 'E', lightType: 'none', graffiti: ['CARGO', 'INFECTED'] });
+    this._buildHouse({ ...steelR, id: 'cabin', name: 'HARBOR SECURITY', x: -14.5, z: 26, w: 8.8, d: 7.8, h: 3.55, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...concB, id: 'clinic', name: 'PORT CONTROL OFFICE', x: 11.2, z: -12.5, w: 10.2, d: 8.6, h: 3.8, doorSide: 'W', lightType: 'clinic', graffiti: ['MAYDAY', 'CHANNEL 9'] });
+    this._buildHouse({ ...steelR, id: 'redshack', name: 'PUMP HOUSE #4', x: 10.6, z: 9.2, w: 8.6, d: 7.8, h: 3.6, doorSide: 'W', lightType: 'red', graffiti: ['HIGH', 'PRESSURE'] });
+    this._buildHouse({ ...steelO, id: 'se_house', name: 'MANIFEST OFFICE', x: 15.5, z: 26, w: 9.6, d: 8.4, h: 3.7, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...concB, id: 'barn', name: 'DRY DOCK WAREHOUSE', x: 0, z: -30, w: 12.2, d: 9.4, h: 4.6, doorSide: 'S', lightType: 'none', graffiti: ['PIER 7', 'ABANDONED'] });
+    this._buildHouse({ ...concB, id: 'chapel', name: 'IRONWORKS FOUNDRY', x: 27.5, z: -27, w: 11.2, d: 12.2, h: 4.8, doorSide: 'W', lightType: 'candle', graffiti: ['THE WARDEN', 'HUNTS HERE'] });
+
+    this._buildHouse({ ...steelB, id: 'motel', name: 'CREW QUARTERS', x: -31, z: 13.5, w: 11.4, d: 9.2, h: 3.8, doorSide: 'E', lightType: 'none', graffiti: ['LOCK THE', 'HATCH'] });
+    this._buildHouse({ ...concB, id: 'safehouse', name: 'COAST GUARD POST', x: -31, z: 48.5, w: 10.6, d: 9.0, h: 3.7, doorSide: 'N', lightType: 'warm', graffiti: ['BOATS', 'GONE'] });
+    this._buildHouse({ ...steelO, id: 'precinct', name: 'FREIGHT TERMINAL', x: -49.5, z: -26.5, w: 12.0, d: 10.2, h: 4.2, doorSide: 'E', lightType: 'clinic', graffiti: ['BERTH 3', 'OVERRUN'] });
+    this._buildHouse({ ...steelR, id: 'garage', name: 'CRANE MAINTENANCE', x: -51, z: 15, w: 11.2, d: 10.0, h: 4.4, doorSide: 'E', lightType: 'none', graffiti: ['NO FUEL', 'NO ESCAPE'] });
+    this._buildHouse({ ...steelB, id: 'pharmacy', name: 'HAZMAT LOCKER', x: 31, z: -9.5, w: 9.8, d: 8.6, h: 3.65, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...concB, id: 'warehouse', name: 'COLD STORAGE DEPOT', x: 49.5, z: 16.5, w: 12.8, d: 11.0, h: 4.7, doorSide: 'W', lightType: 'red', graffiti: ['FREEZER', 'BREACH'] });
+    this._buildHouse({ ...steelO, id: 'school', name: 'DISPATCH BUILDING', x: -14, z: -51, w: 13.0, d: 9.8, h: 4.2, doorSide: 'S', lightType: 'none' });
+    this._buildHouse({ ...steelR, id: 'apartments', name: 'DOCKWORKER BARRACKS', x: 32, z: 49, w: 11.4, d: 9.6, h: 4.2, doorSide: 'N', lightType: 'none' });
+
+    // Expanded Far-Outer Harbor Pier Facilities (8 New Enterable Buildings!)
+    this._buildHouse({ ...steelR, id: 'firestation', name: 'HARBOR FIREHOUSE', x: -76, z: -26, w: 12.2, d: 10.6, h: 4.4, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...concB, id: 'lumbermill', name: 'SHIPYARD TIMBER YARD', x: 24, z: -77, w: 13.4, d: 10.4, h: 4.6, doorSide: 'S', lightType: 'none' });
+    this._buildHouse({ ...steelB, id: 'postoffice', name: 'CUSTOMS BROKERAGE', x: -76, z: 24, w: 11.4, d: 9.8, h: 3.9, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...steelO, id: 'diner', name: 'DOCKWORKERS CANTEEN', x: 76, z: -24, w: 11.8, d: 9.8, h: 3.9, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...concB, id: 'waterworks', name: 'BALLAST PUMP HOUSE', x: 76, z: 26, w: 12.4, d: 10.4, h: 4.5, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...concB, id: 'funeralhome', name: 'SCRAP FOUNDRY ANNEX', x: -24, z: -77, w: 12.0, d: 10.2, h: 4.6, doorSide: 'S', lightType: 'candle' });
+    this._buildHouse({ ...steelR, id: 'hardware', name: 'HEAVY CRANE SHED', x: -24, z: 77, w: 12.2, d: 10.0, h: 4.5, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...steelB, id: 'busdepot', name: 'RAIL FREIGHT SHED', x: 24, z: 77, w: 13.0, d: 10.2, h: 4.6, doorSide: 'N', lightType: 'none' });
+
+    // Dockside Generator, Maritime Distress Radio Tower & Port Control Upload Terminal
+    this._buildSubstationAndTower();
+
+    // Stacked Corrugated Steel Shipping Containers forming claustrophobic 3.5m dockyard corridors!
+    this._addShippingContainer(-4.8, -20.5, true, 'containerRed', true);
+    this._addShippingContainer(4.8, -20.5, true, 'containerBlue', true);
+    this._addShippingContainer(-4.8, 16.5, true, 'containerOlive', false);
+    this._addShippingContainer(4.8, 16.5, true, 'containerOchre', true);
+    this._addShippingContainer(-19.5, -19.5, false, 'containerBlue', true);
+    this._addShippingContainer(26.5, 16.5, false, 'containerRed', true);
+    this._addShippingContainer(-42.5, -7.0, true, 'containerOchre', true);
+    this._addShippingContainer(-36.5, -7.0, true, 'containerBlue', false);
+    this._addShippingContainer(42.5, -5.0, true, 'containerRed', true);
+    this._addShippingContainer(36.5, 5.0, true, 'containerOlive', true);
+    this._addShippingContainer(-23.0, -42.5, false, 'containerOlive', true);
+    this._addShippingContainer(18.0, -42.5, false, 'containerBlue', true);
+    this._addShippingContainer(-14.0, 42.5, false, 'containerRed', true);
+    this._addShippingContainer(14.0, 42.5, false, 'containerOchre', true);
+    this._addShippingContainer(-55.0, -4.5, false, 'containerBlue', true);
+    this._addShippingContainer(55.0, -14.0, false, 'containerRed', true);
+    this._addShippingContainer(26.5, 31.0, false, 'containerOlive', false);
+    this._addShippingContainer(-26.5, -31.0, false, 'containerOchre', false);
+    // Outer Pier Container Stacks
+    this._addShippingContainer(-63.0, -50.0, true, 'containerRed', true);
+    this._addShippingContainer(63.0, -50.0, true, 'containerBlue', true);
+    this._addShippingContainer(-63.0, 50.0, true, 'containerOlive', true);
+    this._addShippingContainer(63.0, 50.0, true, 'containerOchre', true);
+
+    // Towering Rusted Industrial Fuel Silos & Overhead Steel Gantry Beams!
+    this._addFuelSilo(-48, -46, 2.8, 8.0);
+    this._addFuelSilo(-55, -46, 2.8, 8.0);
+    this._addFuelSilo(48, -46, 3.0, 8.4);
+    this._addFuelSilo(55, -46, 3.0, 8.4);
+    this._addFuelSilo(52, 46, 2.8, 7.8);
+    this._addFuelSilo(-52, 46, 2.8, 7.8);
+    this._addFuelSilo(-80, -78, 3.2, 8.8);
+    this._addFuelSilo(80, -78, 3.2, 8.8);
+    this._addFuelSilo(-80, 78, 3.0, 8.4);
+    this._addFuelSilo(80, 78, 3.0, 8.4);
+
+    // Steel Harbor Gantry Crane Arch spanning North Avenue
+    for (const gx of [-6.2, 6.2]) {
+      this._addBox(0.55, 9.2, 0.55, gx, 4.6, -6.5, this.mats.containerOchre, true, true, true);
+    }
+    this._addBox(14.5, 0.85, 1.2, 0, 9.2, -6.5, this.mats.containerOchre, false, true, true);
+
+    // Freight vans, pickup trucks, barriers & dumpsters
+    this._addWreckedVehicle(8.0, 1.4, false, 'van');
+    this._addWreckedVehicle(-15.0, 1.4, false, 'pickup');
+    this._addWreckedVehicle(21.4, -4.5, true, 'van');
+    this._addWreckedVehicle(-40.8, -16.5, true, 'police');
+    this._addWreckedVehicle(0.8, 49.5, true, 'van');
+    this._addWreckedVehicle(-26.5, 38.2, false, 'pickup');
+    this._addWreckedVehicle(39.4, 24.0, true, 'van');
+    this._addWreckedVehicle(-66.5, -5.0, true, 'van');
+    this._addWreckedVehicle(66.5, 5.0, true, 'pickup');
+
+    for (const [bx, bz, blen, alongZ] of [
+      [-1.4, -7.5, 2.2, false], [1.4, 13.5, 2.2, false],
+      [-38.8, 2.8, 2.2, false], [38.8, -2.8, 2.2, false],
+      [-1.4, 37.5, 2.3, false], [1.4, -37.5, 2.3, false],
+      [-67.0, 4.5, 2.4, false], [67.0, -4.5, 2.4, false]
+    ]) this._addJerseyBarrier(bx, bz, blen, alongZ);
+    this._addDumpster(-5.3, -4.8, 0.05);
+    this._addDumpster(5.3, 4.6, Math.PI);
+    this._addDumpster(-22.8, 22.8, 0.08);
+    this._addDumpster(22.8, -18.8, Math.PI);
+
+    this.sparkLight = this._addVirtualLight(0xffb454, 0, 13, 1.8, -5.8, 6.2, -6.5);
+
+    // Industrial Dockyard Concrete Sea-Wall Perimeter
+    const B = this.worldRadius;
+    for (let i = -B; i <= B; i += 10) {
+      const segW = Math.min(10, B - i + 5);
+      this._addBox(segW, 3.6, 0.36, i, 1.8, -B, this.mats.concrete, true, true);
+      this._addBox(segW, 3.6, 0.36, i, 1.8, B, this.mats.concrete, true, true);
+      this._addBox(0.36, 3.6, segW, -B, 1.8, i, this.mats.concrete, true, true);
+      this._addBox(0.36, 3.6, segW, B, 1.8, i, this.mats.concrete, true, true);
+    }
+  }
+
+  // =========================================================================
+  // MAP 4: BLACKWOOD SUBURBS — Huge 188m Foggy Suburban Neighborhood & Strip Mall
+  // =========================================================================
+  _addGasCanopy(x, z) {
+    // Realistic blackout gas station awning with 4 steel columns + 2 fuel pump islands
+    this._addBox(10.5, 0.52, 7.6, x, 4.15, z, this.mats.containerRed, false, true, true);
+    for (const sx of [-4.2, 4.2]) {
+      for (const sz of [-2.8, 2.8]) {
+        this._addBox(0.42, 4.1, 0.42, x + sx, 2.05, z + sz, this.mats.concrete, true, true, true);
+      }
+    }
+    for (const px of [-2.2, 2.2]) {
+      this._addBox(1.1, 1.55, 0.72, x + px, 0.78, z, this.mats.metalDark, true, true, true);
+      const disp = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.30), new THREE.MeshBasicMaterial({ color: 0x3b6048 }));
+      disp.position.set(x + px, 1.18, z + 0.37);
+      this.root.add(disp);
+    }
+  }
+
+  _buildSuburbsMap() {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.ground);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.root.add(ground);
+    this.shootables.push(ground);
+
+    const addRoad = (w, d, x, z, y = 0.02) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.mats.road);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+    // Wide Suburban Boulevard + Residential Cross-Streets + Outer Cul-de-Sac Ring
+    addRoad(5.2, 184, 0, 0, 0.016);
+    addRoad(184, 5.2, 0, 0, 0.024);
+    addRoad(3.8, 174, -40, 0, 0.016);
+    addRoad(3.8, 174, 40, 0, 0.016);
+    addRoad(174, 3.8, 0, -39, 0.024);
+    addRoad(174, 3.8, 0, 39, 0.024);
+    addRoad(3.8, 174, -67, 0, 0.016);
+    addRoad(3.8, 174, 67, 0, 0.016);
+    addRoad(174, 3.8, 0, -67, 0.024);
+    addRoad(174, 3.8, 0, 67, 0.024);
+    addRoad(3.2, 176, -86, 0, 0.016);
+    addRoad(3.2, 176, 86, 0, 0.016);
+    addRoad(176, 3.2, 0, -86, 0.024);
+    addRoad(176, 3.2, 0, 86, 0.024);
+
+    const subWood = { extMat: this.mats.woodExt, floorMat: this.mats.floor, flatRoof: false, stone: false };
+    const subPlaster = { extMat: this.mats.plaster, floorMat: this.mats.floor, flatRoof: false, stone: false };
+    const stripMall = { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+
+    // 25 Suburban Homes, Strip Mall Stores, Gas Mart, Laundromat, Clinic & Church!
+    this._buildHouse({ ...subWood, id: 'cottage', name: '104 MAPLE LANE', x: -10.5, z: -13, w: 9.8, d: 8.6, doorSide: 'E', lightType: 'none', graffiti: ['FAMILY', 'GONE'] });
+    this._buildHouse({ ...subPlaster, id: 'millers', name: '212 ELM DRIVE', x: -28.5, z: -4, w: 10.2, d: 8.8, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...stripMall, id: 'store', name: 'QUICK-STOP GAS MART', x: -10.8, z: 9.5, w: 10.2, d: 8.8, doorSide: 'E', lightType: 'warm', graffiti: ['LOOTED', 'EMPTY'] });
+    this._buildHouse({ ...subWood, id: 'cabin', name: '308 BIRCH HOUSE', x: -14.5, z: 26, w: 9.2, d: 8.0, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...stripMall, id: 'clinic', name: 'SUBURBAN URGENT CARE', x: 11.2, z: -12.5, w: 10.6, d: 8.8, doorSide: 'W', lightType: 'clinic', graffiti: ['TRIAGE', 'CLOSED'] });
+    this._buildHouse({ ...stripMall, id: 'redshack', name: '24H LAUNDROMAT', x: 10.6, z: 9.2, w: 9.2, d: 8.0, doorSide: 'W', lightType: 'red' });
+    this._buildHouse({ ...subPlaster, id: 'se_house', name: '415 CEDAR HOME', x: 15.5, z: 26, w: 9.8, d: 8.4, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...stripMall, id: 'barn', name: 'STRIP MALL GROCER', x: 0, z: -30, w: 13.0, d: 9.6, h: 4.3, doorSide: 'S', lightType: 'none', graffiti: ['NO FOOD', 'INSIDE'] });
+    this._buildHouse({ ...subPlaster, id: 'chapel', name: 'BLACKWOOD PARISH', x: 27.5, z: -27, w: 11.2, d: 12.2, h: 4.8, doorSide: 'W', lightType: 'candle', stone: true, graffiti: ['SANCTUARY', 'FALLEN'] });
+
+    this._buildHouse({ ...stripMall, id: 'motel', name: 'PINES MOTOR LODGE', x: -31, z: 13.5, w: 11.6, d: 9.2, h: 3.8, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...subWood, id: 'safehouse', name: 'CUL-DE-SAC SAFEHOUSE', x: -31, z: 48.5, w: 10.8, d: 9.0, doorSide: 'N', lightType: 'warm', graffiti: ['SAFE?', 'NO'] });
+    this._buildHouse({ ...stripMall, id: 'precinct', name: 'SUBURBAN SHERIFF', x: -49.5, z: -26.5, w: 12.0, d: 10.2, h: 4.1, doorSide: 'E', lightType: 'clinic', graffiti: ['911', 'DEAD'] });
+    this._buildHouse({ ...stripMall, id: 'garage', name: 'TIRE & LUBE SHOP', x: -51, z: 15, w: 11.4, d: 10.0, h: 4.3, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...stripMall, id: 'pharmacy', name: 'BLACKWOOD PHARMACY', x: 31, z: -9.5, w: 10.0, d: 8.6, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...stripMall, id: 'warehouse', name: 'SELF-STORAGE UNITS', x: 49.5, z: 16.5, w: 12.8, d: 11.0, h: 4.4, doorSide: 'W', lightType: 'red' });
+    this._buildHouse({ ...stripMall, id: 'school', name: 'BLACKWOOD ELEMENTARY', x: -14, z: -51, w: 13.4, d: 9.8, h: 4.3, doorSide: 'S', lightType: 'none', graffiti: ['EVAC', 'ZONE B'] });
+    this._buildHouse({ ...subPlaster, id: 'apartments', name: 'OAKRIDGE DUPLEX', x: 32, z: 49, w: 11.4, d: 9.6, h: 4.1, doorSide: 'N', lightType: 'none' });
+
+    // Outer Cul-de-Sac & Strip Mall Expansion (8 New Suburban Buildings!)
+    this._buildHouse({ ...stripMall, id: 'firestation', name: 'SUBURBAN FIREHOUSE', x: -76, z: -26, w: 12.2, d: 10.6, h: 4.5, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...subWood, id: 'lumbermill', name: 'ESTATE MANOR', x: 24, z: -77, w: 13.4, d: 10.4, h: 4.5, doorSide: 'S', lightType: 'none', graffiti: ['BASEMENT', 'SEALED'] });
+    this._buildHouse({ ...subPlaster, id: 'postoffice', name: 'NEIGHBORHOOD LIBRARY', x: -76, z: 24, w: 11.4, d: 9.8, h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...stripMall, id: 'diner', name: 'BLACKWOOD DINER', x: 76, z: -24, w: 11.8, d: 9.8, h: 3.9, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...subWood, id: 'waterworks', name: 'CLUBHOUSE PAVILION', x: 76, z: 26, w: 12.4, d: 10.4, h: 4.2, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...subPlaster, id: 'funeralhome', name: 'MEMORIAL MORTUARY', x: -24, z: -77, w: 12.0, d: 10.2, h: 4.2, doorSide: 'S', lightType: 'candle' });
+    this._buildHouse({ ...stripMall, id: 'hardware', name: 'GARDEN & HARDWARE', x: -24, z: 77, w: 12.2, d: 10.0, h: 4.1, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...stripMall, id: 'busdepot', name: 'SCHOOL BUS LOT SHED', x: 24, z: 77, w: 13.0, d: 10.2, h: 4.5, doorSide: 'N', lightType: 'none' });
+
+    this._buildSubstationAndTower();
+
+    // Iconic Gas Station Forecourt Canopy + Suburban Backyard Privacy Fences!
+    this._addGasCanopy(-21.5, 2.5);
+    const fences = [
+      [-19.5, -18.5, 0.24, 2.1, 9.0, this.mats.woodExt],
+      [19.5, -18.5, 0.24, 2.1, 9.0, this.mats.woodExt],
+      [-19.5, 19.5, 0.24, 2.1, 9.0, this.mats.woodExt],
+      [19.5, 19.5, 0.24, 2.1, 9.0, this.mats.woodExt],
+      [-44.0, -5.0, 0.28, 2.3, 12.0, this.mats.woodExt],
+      [44.0, -5.0, 0.28, 2.3, 12.0, this.mats.woodExt],
+      [-55.0, -42.0, 12.0, 2.2, 0.26, this.mats.woodExt],
+      [55.0, 42.0, 12.0, 2.2, 0.26, this.mats.woodExt],
+      [-52.0, 56.0, 12.0, 2.2, 0.26, this.mats.woodExt],
+      [52.0, -56.0, 12.0, 2.2, 0.26, this.mats.woodExt]
+    ];
+    for (const [fx, fz, fw, fh, fd, mat] of fences) {
+      this._addBox(fw, fh, fd, fx, fh / 2, fz, mat, true, true, true);
+    }
+
+    // Suburban Wrecked Cruisers, Family Pickups, Vans & Emergency Roadblocks!
+    this._addWreckedVehicle(8.2, 1.5, false, 'police');
+    this._addWreckedVehicle(-14.0, -1.6, false, 'pickup');
+    this._addWreckedVehicle(22.0, -4.5, true, 'ambulance');
+    this._addWreckedVehicle(-40.6, -15.0, true, 'police');
+    this._addWreckedVehicle(0.8, 48.0, true, 'van');
+    this._addWreckedVehicle(-27.0, 38.4, false, 'pickup');
+    this._addWreckedVehicle(39.2, 24.0, true, 'police');
+    this._addWreckedVehicle(-66.5, -6.5, true, 'van');
+    this._addWreckedVehicle(66.5, 6.5, true, 'police');
+    this._addWreckedVehicle(0.0, -66.5, false, 'ambulance');
+    this._addWreckedVehicle(0.0, 66.5, false, 'van');
+
+    for (const [bx, bz, blen, alongZ] of [
+      [-1.5, -7.8, 2.3, false], [1.5, 13.8, 2.3, false],
+      [-39.0, 3.0, 2.2, false], [39.0, -3.0, 2.2, false],
+      [-67.0, 4.0, 2.3, false], [67.0, -4.0, 2.3, false]
+    ]) this._addJerseyBarrier(bx, bz, blen, alongZ);
+    this._addSandbagWall(1.6, -8.2, 3, false);
+    this._addSandbagWall(-1.6, 14.2, 3, false);
+    this._addDumpster(-5.4, -4.8, 0.04);
+    this._addDumpster(5.4, 4.8, Math.PI);
+    this._addDumpster(68.8, -18.5, Math.PI);
+    this._addDumpster(-68.8, 18.5, 0.05);
+
+    this.sparkLight = this._addVirtualLight(0x90c8ff, 0, 13, 1.8, -21.5, 3.6, 2.5);
+
+    // Suburban Quarantine Perimeter Concrete Wall + Dense Backyard Forest
+    const B = this.worldRadius;
+    for (let i = -B; i <= B; i += 10) {
+      const segW = Math.min(10, B - i + 5);
+      this._addBox(segW, 3.8, 0.36, i, 1.9, -B, this.mats.concrete, true, true);
+      this._addBox(segW, 3.8, 0.36, i, 1.9, B, this.mats.concrete, true, true);
+      this._addBox(0.36, 3.8, segW, -B, 1.9, i, this.mats.concrete, true, true);
+      this._addBox(0.36, 3.8, segW, B, 1.9, i, this.mats.concrete, true, true);
+    }
+    for (let a = 0; a < 52; a++) {
+      const ang = (a / 52) * Math.PI * 2;
+      const rad = B - 2.0 + (a % 2) * 2.5;
+      this._buildOrganicTree(Math.cos(ang) * rad, Math.sin(ang) * rad, 1.05 + (a % 3) * 0.2);
+    }
+    for (const [tx, tz, sc] of [
+      [-21, -24, 1.0], [21, 24, 1.0], [-56, -54, 1.15], [56, -54, 1.15],
+      [-56, 54, 1.1], [56, 54, 1.1], [-82, -55, 1.0], [82, 55, 1.0]
+    ]) this._buildOrganicTree(tx, tz, sc);
+  }
+
+  // =========================================================================
+  // MAP 5: SITE-09 RAILYARD & BUNKER — Massive 188m Military Freight & Bunker Complex
+  // =========================================================================
+  _addRailCar(x, z, alongZ = true, matKey = 'containerRed') {
+    const mat = this.mats[matKey] || this.mats.containerRed;
+    const L = 11.4, W = 2.85, H = 3.1;
+    const wX = alongZ ? W : L;
+    const wZ = alongZ ? L : W;
+    // Raised freight boxcar body + steel undercarriage & wheel bogies
+    this._addBox(wX, H, wZ, x, 0.78 + H / 2, z, mat, true, true, true);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(wX + 0.08, 0.34, wZ + 0.08), this.mats.metalDark);
+    frame.position.set(x, 0.65, z);
+    this.root.add(frame);
+    const bogieOff = L * 0.34;
+    for (const s of [-bogieOff, bogieOff]) {
+      const bx = alongZ ? x : x + s;
+      const bz = alongZ ? z + s : z;
+      const bogie = new THREE.Mesh(new THREE.BoxGeometry(alongZ ? W * 0.85 : 2.1, 0.56, alongZ ? 2.1 : W * 0.85), this.mats.tireRubber);
+      bogie.position.set(bx, 0.28, bz);
+      this.root.add(bogie);
+    }
+    this.lightBlockers.push({
+      minX: x - wX / 2, maxX: x + wX / 2,
+      minY: 0.2, maxY: 0.78 + H,
+      minZ: z - wZ / 2, maxZ: z + wZ / 2
+    });
+  }
+
+  _buildBunkerMap() {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.dockAsphalt);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.root.add(ground);
+    this.shootables.push(ground);
+
+    const addDeck = (w, d, x, z, y = 0.02) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.mats.hospFloor);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+    addDeck(5.0, 184, 0, 0, 0.016);
+    addDeck(184, 5.0, 0, 0, 0.024);
+    addDeck(3.8, 174, -40, 0, 0.016);
+    addDeck(3.8, 174, 40, 0, 0.016);
+    addDeck(174, 3.8, 0, -39, 0.024);
+    addDeck(174, 3.8, 0, 39, 0.024);
+    addDeck(3.8, 174, -67, 0, 0.016);
+    addDeck(3.8, 174, 67, 0, 0.016);
+    addDeck(174, 3.8, 0, -67, 0.024);
+    addDeck(174, 3.8, 0, 67, 0.024);
+    addDeck(3.2, 176, -86, 0, 0.016);
+    addDeck(3.2, 176, 86, 0, 0.016);
+    addDeck(176, 3.2, 0, -86, 0.024);
+    addDeck(176, 3.2, 0, 86, 0.024);
+
+    // Parallel Steel Rail Yard Tracks running cleanly along open N-S rail avenues x=-40 and x=+40 (ZERO building clips!)
+    for (const rx of [-40.7, -39.3, 39.3, 40.7]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 178), this.mats.rust);
+      rail.position.set(rx, 0.04, 0);
+      this.root.add(rail);
+    }
+
+    const bkConc = { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const bkOlive = { extMat: this.mats.containerOlive, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const bkBlue = { extMat: this.mats.containerBlue, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const bkRed = { extMat: this.mats.containerRed, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+
+    // 25 Military-Industrial Bunkers, Rail Sheds & Containment Vaults!
+    this._buildHouse({ ...bkConc, id: 'cottage', name: 'CHECKPOINT ALPHA', x: -10.5, z: -13, w: 9.6, d: 8.6, h: 3.9, doorSide: 'E', lightType: 'none', graffiti: ['SITE-09', 'LOCKDOWN'] });
+    this._buildHouse({ ...bkOlive, id: 'millers', name: 'ARMORY ANNEX', x: -28.5, z: -4, w: 9.8, d: 8.8, h: 4.0, doorSide: 'E', lightType: 'none', graffiti: ['AMMO', 'DEPLETED'] });
+    this._buildHouse({ ...bkConc, id: 'store', name: 'DECONTAMINATION BAY', x: -10.8, z: 9.5, w: 9.8, d: 8.6, h: 3.8, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...bkOlive, id: 'cabin', name: 'GUARDHOUSE SOUTH', x: -14.5, z: 26, w: 9.0, d: 8.0, h: 3.7, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...bkConc, id: 'clinic', name: 'BIO-LAB COMMAND', x: 11.2, z: -12.5, w: 10.4, d: 8.8, h: 4.0, doorSide: 'W', lightType: 'clinic', graffiti: ['CONTAINMENT', 'BREACH'] });
+    this._buildHouse({ ...bkRed, id: 'redshack', name: 'REACTOR RELAY ROOM', x: 10.6, z: 9.2, w: 8.8, d: 8.0, h: 3.8, doorSide: 'W', lightType: 'red', graffiti: ['DANGER', 'HIGH VOLT'] });
+    this._buildHouse({ ...bkBlue, id: 'se_house', name: 'RAIL SWITCH TOWER', x: 15.5, z: 26, w: 9.8, d: 8.4, h: 4.0, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...bkConc, id: 'barn', name: 'LOCOMOTIVE HANGAR', x: 0, z: -30, w: 12.6, d: 9.6, h: 5.0, doorSide: 'S', lightType: 'none', graffiti: ['TRAIN 09', 'DERAILED'] });
+    this._buildHouse({ ...bkConc, id: 'chapel', name: 'CENTRAL BLAST BUNKER', x: 27.5, z: -27, w: 11.4, d: 12.2, h: 4.8, doorSide: 'W', lightType: 'candle', graffiti: ['APEX', 'SPECIMEN'] });
+
+    this._buildHouse({ ...bkOlive, id: 'motel', name: 'TROOP BARRACKS W', x: -31, z: 13.5, w: 11.4, d: 9.2, h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...bkConc, id: 'safehouse', name: 'COMMAND BUNKER S', x: -31, z: 48.5, w: 10.8, d: 9.0, h: 4.0, doorSide: 'N', lightType: 'warm', graffiti: ['HOLD THE', 'PERIMETER'] });
+    this._buildHouse({ ...bkConc, id: 'precinct', name: 'SECURITY HQ', x: -49.5, z: -26.5, w: 12.0, d: 10.2, h: 4.4, doorSide: 'E', lightType: 'clinic' });
+    this._buildHouse({ ...bkOlive, id: 'garage', name: 'ARMORED MOTOR POOL', x: -51, z: 15, w: 11.4, d: 10.0, h: 4.6, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...bkBlue, id: 'pharmacy', name: 'FIELD MED BUNKER', x: 31, z: -9.5, w: 9.8, d: 8.6, h: 3.8, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...bkConc, id: 'warehouse', name: 'ORDNANCE VAULT', x: 49.5, z: 16.5, w: 12.8, d: 11.0, h: 4.8, doorSide: 'W', lightType: 'red', graffiti: ['HEAVY', 'WEAPONS'] });
+    this._buildHouse({ ...bkConc, id: 'school', name: 'RADAR OPERATIONS', x: -14, z: -51, w: 13.0, d: 9.8, h: 4.4, doorSide: 'S', lightType: 'none' });
+    this._buildHouse({ ...bkOlive, id: 'apartments', name: 'TROOP BARRACKS E', x: 32, z: 49, w: 11.4, d: 9.6, h: 4.2, doorSide: 'N', lightType: 'none' });
+
+    // Outer Bunker Perimeter Facilities (8 New Enterable Bunkers & Hangars!)
+    this._buildHouse({ ...bkRed, id: 'firestation', name: 'HAZMAT RESPONSE BAY', x: -76, z: -26, w: 12.2, d: 10.6, h: 4.5, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...bkConc, id: 'lumbermill', name: 'NORTH BLAST HANGAR', x: 24, z: -77, w: 13.4, d: 10.4, h: 5.0, doorSide: 'S', lightType: 'none', graffiti: ['BLACK-BOX', 'VAULT'] });
+    this._buildHouse({ ...bkBlue, id: 'postoffice', name: 'COMMS RELAY BUNKER', x: -76, z: 24, w: 11.4, d: 9.8, h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...bkOlive, id: 'diner', name: 'MESS HALL BUNKER', x: 76, z: -24, w: 11.8, d: 9.8, h: 4.0, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...bkConc, id: 'waterworks', name: 'COOLANT TURBINE HALL', x: 76, z: 26, w: 12.4, d: 10.4, h: 4.7, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...bkConc, id: 'funeralhome', name: 'CONTAINMENT MORGUE', x: -24, z: -77, w: 12.0, d: 10.2, h: 4.4, doorSide: 'S', lightType: 'candle' });
+    this._buildHouse({ ...bkOlive, id: 'hardware', name: 'ENGINEERING SHED', x: -24, z: 77, w: 12.2, d: 10.0, h: 4.4, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...bkBlue, id: 'busdepot', name: 'RAIL CARGO TERMINAL', x: 24, z: 77, w: 13.0, d: 10.2, h: 4.8, doorSide: 'N', lightType: 'none' });
+
+    this._buildSubstationAndTower();
+
+    // Heavy Steel Freight Boxcars parked cleanly along open x=±40 rail avenues (ZERO building overlaps!)
+    this._addRailCar(-40.0, -56.0, true, 'containerBlue');
+    this._addRailCar(-40.0, 31.5, true, 'containerRed');
+    this._addRailCar(-40.0, 56.5, true, 'containerOlive');
+    this._addRailCar(40.0, -56.0, true, 'containerRed');
+    this._addRailCar(40.0, -22.5, true, 'containerOchre');
+    this._addRailCar(40.0, 56.5, true, 'containerBlue');
+
+    // Blast Concrete Corridor Walls + Stacked Military Containers + Silos (clear of rail tracks & doorways!)
+    this._addShippingContainer(-55.0, -14.0, false, 'containerOlive', true);
+    this._addShippingContainer(55.0, -4.5, false, 'containerOchre', true);
+    this._addShippingContainer(-55.0, -4.5, false, 'containerBlue', true);
+    this._addShippingContainer(55.0, -14.0, false, 'containerRed', true);
+    this._addShippingContainer(-63.0, -50.0, true, 'containerOlive', true);
+    this._addShippingContainer(63.0, 50.0, true, 'containerRed', true);
+    this._addFuelSilo(-48, -46, 3.0, 8.5);
+    this._addFuelSilo(48, -46, 3.0, 8.5);
+    this._addFuelSilo(-52, 46, 2.8, 8.0);
+    this._addFuelSilo(52, 46, 2.8, 8.0);
+    this._addFuelSilo(-80, -78, 3.2, 9.0);
+    this._addFuelSilo(80, 78, 3.2, 9.0);
+
+    // Overhead Military Steel Blast Gantry Arches
+    for (const gz of [-6.5, 42.5]) {
+      for (const gx of [-6.2, 6.2]) {
+        this._addBox(0.65, 8.6, 0.65, gx, 4.3, gz, this.mats.concrete, true, true, true);
+      }
+      this._addBox(14.5, 0.9, 1.3, 0, 8.6, gz, this.mats.metalDark, false, true, true);
+    }
+
+    // Military Vans, Police Escorts, Sandbag Bunkers & Jersey Barriers (clear of rail tracks!)
+    this._addWreckedVehicle(8.0, 1.4, false, 'van');
+    this._addWreckedVehicle(-14.5, 1.4, false, 'police');
+    this._addWreckedVehicle(-20.0, -16.5, true, 'van');
+    this._addWreckedVehicle(0.8, 49.5, true, 'police');
+    this._addWreckedVehicle(20.0, -3.5, true, 'van');
+    this._addWreckedVehicle(-66.5, -5.0, true, 'police');
+    this._addWreckedVehicle(66.5, 5.0, true, 'van');
+
+    for (const [bx, bz, blen, alongZ] of [
+      [-1.5, -7.8, 2.3, false], [1.5, 13.8, 2.3, false],
+      [-38.8, 2.8, 2.3, false], [38.8, -2.8, 2.3, false],
+      [-67.0, 4.0, 2.4, false], [67.0, -4.0, 2.4, false]
+    ]) this._addJerseyBarrier(bx, bz, blen, alongZ);
+    this._addSandbagWall(1.6, -8.2, 4, false);
+    this._addSandbagWall(-1.6, 14.2, 4, false);
+    this._addSandbagWall(-38.8, -3.5, 4, false);
+    this._addSandbagWall(38.8, 3.5, 4, false);
+    this._addDumpster(-5.4, -4.8, 0.05);
+    this._addDumpster(5.4, 4.8, Math.PI);
+
+    this.sparkLight = this._addVirtualLight(0xff4c24, 0, 14, 1.8, -5.8, 6.2, -6.5);
+
+    // Tall Reinforced Concrete Bunker Compound Perimeter Wall
+    const B = this.worldRadius;
+    for (let i = -B; i <= B; i += 10) {
+      const segW = Math.min(10, B - i + 5);
+      this._addBox(segW, 4.4, 0.42, i, 2.2, -B, this.mats.concrete, true, true);
+      this._addBox(segW, 4.4, 0.42, i, 2.2, B, this.mats.concrete, true, true);
+      this._addBox(0.42, 4.4, segW, -B, 2.2, i, this.mats.concrete, true, true);
+      this._addBox(0.42, 4.4, segW, B, 2.2, i, this.mats.concrete, true, true);
+    }
+  }
+
+  // =========================================================================
+  // NO MORE ROOM IN HELL (NMRiH) OBJECTIVE ESCAPE MAPS (nmo_broadway, nmo_shelter)
+  // Linear 4-Sector Blackout Corridors with Physical Lockable Gates & Chained Objectives!
+  // =========================================================================
+  _addNmoSectorDivider(z, gateId, label, openStyle = 'swing', visualKind = 'chain', interactable = true) {
+    // Solid concrete/steel perimeter divider wings spanning [-44, -4.2] and [+4.2, +44] (sealed tight!)
+    this._addBox(39.8, 5.2, 0.72, -24.1, 2.6, z, this.mats.concrete, true, true);
+    this._addBox(39.8, 5.2, 0.72, 24.1, 2.6, z, this.mats.concrete, true, true);
+    // Steel gateway frame pillars & overhead header beam
+    this._addBox(0.55, 5.2, 0.95, -4.3, 2.6, z, this.mats.metalDark, true, true);
+    this._addBox(0.55, 5.2, 0.95, 4.3, 2.6, z, this.mats.metalDark, true, true);
+    this._addBox(9.2, 0.75, 1.05, 0, 4.85, z, this.mats.containerOchre, false, true);
+
+    // Dynamic status LED indicator (Red when locked -> Bright Green when opened!)
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xff2418 });
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.22, 0.24), ledMat);
+    led.position.set(3.55, 3.85, z + 0.56);
+    led.userData.dynamic = true;
+    this.root.add(led);
+    const ledLight = this._addVirtualLight(0xff2418, 4.5, 9, 1.8, 3.55, 3.85, z + 1.1);
+
+    // Dynamic moving gate leaf (marked userData.dynamic=true so static batcher preserves its animation!)
+    const leafPivot = new THREE.Group();
+    if (openStyle === 'swing') {
+      leafPivot.position.set(-4.0, 0, z);
+    } else {
+      leafPivot.position.set(0, 0, z);
+    }
+    const leafX = openStyle === 'swing' ? 4.0 : 0;
+
+    if (visualKind === 'chain') {
+      // Heavy iron bar fence + rusted padlock & hazard cross-bar
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(8.1, 0.22, 0.22), this.mats.metalDark);
+      topBar.position.set(leafX, 3.9, 0);
+      const midBar = new THREE.Mesh(new THREE.BoxGeometry(8.1, 0.22, 0.24), this.mats.containerOchre);
+      midBar.position.set(leafX, 1.8, 0);
+      const botBar = new THREE.Mesh(new THREE.BoxGeometry(8.1, 0.22, 0.22), this.mats.metalDark);
+      botBar.position.set(leafX, 0.35, 0);
+      leafPivot.add(topBar, midBar, botBar);
+      for (let bx = -3.6; bx <= 3.61; bx += 0.72) {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.8, 6), this.mats.rust);
+        bar.position.set(leafX + bx, 2.0, 0);
+        leafPivot.add(bar);
+      }
+      // Glowing brass padlock right at center so player spots where to cut!
+      const lock = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.36), this.mats.pkAmmoStripe);
+      lock.position.set(leafX, 1.78, 0.16);
+      leafPivot.add(lock);
+    } else if (visualKind === 'shutter') {
+      // Corrugated steel roll-up security shutter with amber hazard band
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(8.15, 4.35, 0.30), this.mats.metalDark);
+      panel.position.set(leafX, 2.2, 0);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(8.18, 0.32, 0.34), this.mats.containerOchre);
+      band.position.set(leafX, 1.45, 0);
+      leafPivot.add(panel, band);
+    } else if (visualKind === 'airlock') {
+      // Heavy nuclear-shelter steel bulkhead blast door
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(8.15, 4.4, 0.46), this.mats.containerBlue);
+      slab.position.set(leafX, 2.2, 0);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(8.18, 0.38, 0.50), this.mats.containerOchre);
+      stripe.position.set(leafX, 1.5, 0);
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 8, 14), this.mats.rust);
+      wheel.position.set(leafX, 1.9, 0.28);
+      leafPivot.add(slab, stripe, wheel);
+    } else if (visualKind === 'barricade') {
+      // Collapsed concrete & timber rubble barricade (C4 breach target!)
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(8.1, 2.8, 1.15), this.mats.concrete);
+      b1.position.set(leafX, 1.4, 0);
+      const b2 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.5, 0.85), this.mats.stone);
+      b2.position.set(leafX - 0.6, 3.1, 0.05); b2.rotation.z = 0.09;
+      const b3 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 0.24), this.mats.darkWood);
+      b3.position.set(leafX + 1.6, 2.6, 0.55); b3.rotation.z = -0.35;
+      const targetMark = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.14), this.mats.pkBlackbox);
+      targetMark.position.set(leafX, 1.45, 0.62);
+      leafPivot.add(b1, b2, b3, targetMark);
+    } else {
+      // Welded steel escape grate (Acetylene Welding Torch target!)
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(8.1, 4.2, 0.24), this.mats.rust);
+      frame.position.set(leafX, 2.1, 0);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.45, 0.30), this.mats.containerRed);
+      plate.position.set(leafX, 1.75, 0);
+      leafPivot.add(frame, plate);
+    }
+
+    leafPivot.traverse((m) => { if (m.isMesh) m.userData.dynamic = true; });
+    this.root.add(leafPivot);
+
+    const collider = { minX: -4.2, maxX: 4.2, minZ: z - 0.65, maxZ: z + 0.65, maxY: 4.8, disabled: false };
+    const lightBlocker = { minX: -4.2, maxX: 4.2, minY: 0, maxY: 4.8, minZ: z - 0.55, maxZ: z + 0.55, disabled: false };
+    this.colliders.push(collider);
+    this.lightBlockers.push(lightBlocker);
+
+    this.nmoGates[gateId] = {
+      id: gateId, label, z, openStyle,
+      leafPivot, ledMat, ledLight, collider, lightBlocker,
+      opened: false, openAnim: 0,
+      pos: new THREE.Vector3(0, 1.5, z)
+    };
+
+    if (interactable) {
+      this.interactables.push({
+        id: gateId,
+        label,
+        pos: new THREE.Vector3(0, 1.2, z + 2.1),
+        radius: 4.0,
+        isNmoGate: true
+      });
+    }
+  }
+
+  openNmoGate(gateId) {
+    const g = this.nmoGates && this.nmoGates[gateId];
+    if (!g || g.opened) return false;
+    g.opened = true;
+    g.collider.disabled = true;
+    g.lightBlocker.disabled = true;
+    g.ledMat.color.setHex(0x22ff66);
+    g.ledLight.color.setHex(0x22ff66);
+    this._buildSpatialGrid();
+    this._buildNavGrid();
+    return true;
+  }
+
+  resetNmoGates() {
+    if (!this.nmoGates) return;
+    let anyChanged = false;
+    for (const g of Object.values(this.nmoGates)) {
+      if (g.opened || g.openAnim > 0) anyChanged = true;
+      g.opened = false;
+      g.openAnim = 0;
+      g.collider.disabled = false;
+      g.lightBlocker.disabled = false;
+      g.ledMat.color.setHex(0xff2418);
+      g.ledLight.color.setHex(0xff2418);
+      g.leafPivot.visible = true;
+      g.leafPivot.rotation.set(0, 0, 0);
+      g.leafPivot.position.set(g.openStyle === 'swing' ? -4.0 : 0, 0, g.z);
+    }
+    if (anyChanged) {
+      this._buildSpatialGrid();
+      this._buildNavGrid();
+    }
+  }
+
+  _buildNmoSharedGenAndExtract(genLabel, extractLabel, isShelter = false) {
+    // Sector 2 Power Generator / Reactor Console at (6.8, 11.5) — clear of all doors!
+    const gx = 6.8, gz = 11.5;
+    this._addBox(2.4, 1.65, 1.45, gx, 0.85, gz, isShelter ? this.mats.containerBlue : this.mats.containerOchre, true, true);
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xff2211 });
+    this.genLed = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), ledMat);
+    this.genLed.position.set(gx - 1.25, 1.42, gz);
+    this.genLed.userData.dynamic = true;
+    this.root.add(this.genLed);
+    this.genLedLight = this._addVirtualLight(0xff2211, 5.0, 10, 1.8, gx - 1.4, 1.5, gz);
+
+    this.interactables.push({
+      id: 'nmo_gen',
+      label: genLabel,
+      pos: new THREE.Vector3(gx, 1.2, gz),
+      radius: 3.6
+    });
+
+    // Sector 4 Extraction Plaza Beacon / Surface Lift at (0, -68)
+    const ex = 0, ez = -68;
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.0, 0.14, 20), this.mats.concrete);
+    pad.position.set(ex, 0.08, ez);
+    pad.receiveShadow = true;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(3.4, 3.85, 24), new THREE.MeshBasicMaterial({ color: 0x22cc66, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(ex, 0.16, ez);
+    this.root.add(pad, ring);
+
+    // Extraction Beacon Pole & Blinking Flare Light
+    this._addBox(0.32, 7.6, 0.32, ex, 3.8, ez - 4.4, this.mats.metalDark, true, true);
+    this.beaconBulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshBasicMaterial({ color: 0x33ff77 }));
+    this.beaconBulb.position.set(ex, 7.8, ez - 4.4);
+    this.beaconBulb.userData.dynamic = true;
+    this.root.add(this.beaconBulb);
+    this.beaconLight = this._addVirtualLight(0x33ff77, 8.0, 18, 1.8, ex, 7.2, ez - 4.4);
+
+    // Emergency floodlights triggered when Sector 2 generator is restored
+    for (const [fx, fz] of [[-4.5, 14], [4.5, -24], [0, -60]]) {
+      this.emergencyLights.push(this._addVirtualLight(isShelter ? 0xff4428 : 0xffcc77, 0, 18, 1.8, fx, 4.2, fz));
+    }
+
+    this.interactables.push({
+      id: 'nmo_extract',
+      label: extractLabel,
+      pos: new THREE.Vector3(ex, 1.2, ez),
+      radius: 4.5
+    });
+
+    this.sparkLight = this._addVirtualLight(0xffb454, 0, 13, 1.8, -4.5, 4.2, 48);
+  }
+
+  _buildNmoBroadwayMap() {
+    // 1. Dark wet Broadway asphalt ground & standardized non-overlapping avenues
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 210), this.mats.dockAsphalt);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.root.add(ground);
+    this.shootables.push(ground);
+
+    const addRoad = (w, d, x, z, y) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.mats.road);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+    addRoad(9.0, 162, 0, 0, 0.016); // Main Broadway Avenue
+    for (const cz of [53, 12, -27, -64]) addRoad(78, 4.6, 0, cz, 0.024);
+
+    const brick = { extMat: this.mats.stone, floorMat: this.mats.floor, flatRoof: true, stone: true };
+    const plaster = { extMat: this.mats.plaster, floorMat: this.mats.floor, flatRoof: true, stone: false };
+    const darkB = { extMat: this.mats.woodExt, floorMat: this.mats.floor, flatRoof: true, stone: false };
+
+    // SECTOR 1 (Start z=+72 -> Chained Broadway Gate z=+32)
+    this._buildHouse({ ...darkB,   id: 's1_w1', name: 'BACK-ALLEY PAWNSHOP',   x: -14.5, z: 62, w: 10.0, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'warm', graffiti: ['CUTTERS', 'INSIDE'] });
+    this._buildHouse({ ...plaster, id: 's1_e1', name: 'BROADWAY DINER',        x:  14.5, z: 62, w: 10.0, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none', graffiti: ['NO HELP', 'COMING'] });
+    this._buildHouse({ ...brick,   id: 's1_w2', name: 'SUBWAY TICKET OFFICE',  x: -14.5, z: 44, w: 10.0, d: 9.0, h: 4.1, doorSide: 'E', lightType: 'none', graffiti: ['GATE', 'CHAINED'] });
+    this._buildHouse({ ...plaster, id: 's1_e2', name: 'CORNER LAUNDROMAT',     x:  14.5, z: 44, w: 10.0, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none' });
+
+    // SECTOR 2 (z=+32 -> Steel Roll-Up Shutter z=-8)
+    this._buildHouse({ ...brick,   id: 's2_w1', name: 'BROADWAY CINEMA',       x: -15.0, z: 21, w: 11.0, d: 9.2, h: 4.6, doorSide: 'E', lightType: 'red', graffiti: ['FUEL', 'FOR GEN'] });
+    this._buildHouse({ ...plaster, id: 's2_e1', name: '24H BROADWAY PHARMACY', x:  15.0, z: 21, w: 10.4, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'clinic' });
+    this._buildHouse({ ...darkB,   id: 's2_w2', name: 'NEON ARCADE LOUNGE',    x: -15.0, z:  3, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...brick,   id: 's2_e2', name: 'POWER UTILITY ROOM',    x:  15.0, z:  3, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none', graffiti: ['NO POWER', 'SHUTTER'] });
+
+    // SECTOR 3 (z=-8 -> Collapsed Barricade z=-46)
+    this._buildHouse({ ...brick,   id: 's3_w1', name: 'SWAT STAGING GARAGE',   x: -15.0, z: -18, w: 11.2, d: 9.2, h: 4.4, doorSide: 'E', lightType: 'clinic', graffiti: ['C4 CHARGE', 'ARMORY'] });
+    this._buildHouse({ ...plaster, id: 's3_e1', name: 'BROADWAY MOTEL ANNEX',  x:  15.0, z: -18, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...darkB,   id: 's3_w2', name: 'BOOKSTORE RUINS',       x: -15.0, z: -35, w: 10.6, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...brick,   id: 's3_e2', name: 'LIQUOR & PAWN',         x:  15.0, z: -35, w: 10.6, d: 9.0, h: 4.1, doorSide: 'W', lightType: 'warm' });
+
+    // SECTOR 4 (Extraction Plaza z=-46 -> -80)
+    this._buildHouse({ ...brick,   id: 's4_w1', name: 'EVAC COMMAND POST',     x: -16.0, z: -60, w: 10.8, d: 9.6, h: 4.2, doorSide: 'E', lightType: 'clinic', graffiti: ['HOLD', 'EVAC ZONE'] });
+    this._buildHouse({ ...plaster, id: 's4_e1', name: 'FIELD TRIAGE SHELTER',  x:  16.0, z: -60, w: 10.8, d: 9.6, h: 4.2, doorSide: 'W', lightType: 'warm' });
+
+    // 3 Physical Sector Chokepoint Dividers & Lockable NMRiH Gates!
+    this._addNmoSectorDivider( 32, 'nmo_gate_1', 'CHAINED BROADWAY GATE', 'swing', 'chain', true);
+    this._addNmoSectorDivider( -8, 'nmo_gate_2', 'STEEL ROLL-UP SHUTTER', 'slide_up', 'shutter', false);
+    this._addNmoSectorDivider(-46, 'nmo_gate_3', 'COLLAPSED ALLEY BARRICADE', 'breach', 'barricade', true);
+
+    this._buildNmoSharedGenAndExtract('FUEL & START STREET GENERATOR', 'FIRE EVACUATION FLARE (35s)', false);
+
+    // Broadway Quarantine Cars, Ambulances, Police Barricades & Sandbags (strictly clear of doorways!)
+    this._addWreckedVehicle(-3.0, 53.0, true, 'police');
+    this._addWreckedVehicle( 3.2, 39.0, true, 'ambulance');
+    this._addWreckedVehicle(-3.2, 12.0, true, 'van');
+    this._addWreckedVehicle( 3.0, -26.5, true, 'police');
+    this._addWreckedVehicle(-3.0, -39.5, true, 'ambulance');
+    this._addWreckedVehicle(-9.5, -72.0, false, 'police');
+    this._addWreckedVehicle( 9.5, -72.0, false, 'ambulance');
+
+    this._addSandbagWall(-4.2, -58.0, 4, false);
+    this._addSandbagWall( 4.2, -58.0, 4, false);
+    this._addJerseyBarrier(2.4, 67.5, 2.4, false);
+    this._addJerseyBarrier(-2.4, 26.5, 2.4, false);
+    this._addJerseyBarrier(2.4, -14.5, 2.4, false);
+
+    // Tall City Quarantine Perimeter Walls enclosing [-44, +44] x [-82, +82]
+    for (let z = -82; z <= 82; z += 12) {
+      const seg = Math.min(12, 82 - z + 6);
+      this._addBox(0.6, 6.2, seg, -44, 3.1, z, this.mats.stone, true, true);
+      this._addBox(0.6, 6.2, seg,  44, 3.1, z, this.mats.stone, true, true);
+    }
+    for (let x = -44; x <= 44; x += 12) {
+      const seg = Math.min(12, 44 - x + 6);
+      this._addBox(seg, 6.2, 0.6, x, 3.1, -82, this.mats.stone, true, true);
+      this._addBox(seg, 6.2, 0.6, x, 3.1,  82, this.mats.stone, true, true);
+    }
+  }
+
+  _buildNmoShelterMap() {
+    // 1. Cold concrete underground bunker deck & standardized non-overlapping corridors
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 210), this.mats.hospGround);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.root.add(ground);
+    this.shootables.push(ground);
+
+    const addCorridor = (w, d, x, z, y) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.mats.hospFloor);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+    addCorridor(9.0, 162, 0, 0, 0.016);
+    for (const cz of [53, 12, -27, -64]) addCorridor(78, 4.6, 0, cz, 0.024);
+
+    // Overhead Heavy Bunker Tunnel Ribs along main spine for claustrophobic underground Shelter feel!
+    for (let rz = -74; rz <= 74; rz += 12) {
+      this._addBox(12.0, 0.55, 0.75, 0, 5.15, rz, this.mats.concrete, false, true, false);
+    }
+
+    const bkC = { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const bkB = { extMat: this.mats.containerBlue, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const bkO = { extMat: this.mats.containerOlive, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const bkR = { extMat: this.mats.containerRed, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+
+    // SECTOR 1 (Intake z=+72 -> Bulkhead Airlock A z=+32)
+    this._buildHouse({ ...bkC, id: 's1_w1', name: 'INTAKE DORMITORY',       x: -14.5, z: 62, w: 10.0, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'red', graffiti: ['KEYCARD', 'DORM'] });
+    this._buildHouse({ ...bkB, id: 's1_e1', name: 'CRYO QUARANTINE WARD',   x:  14.5, z: 62, w: 10.0, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none', graffiti: ['BREACH', 'LEVEL 4'] });
+    this._buildHouse({ ...bkO, id: 's1_w2', name: 'AIRLOCK GUARD STATION',  x: -14.5, z: 44, w: 10.0, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...bkC, id: 's1_e2', name: 'DECONTAMINATION LOCKER', x:  14.5, z: 44, w: 10.0, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none' });
+
+    // SECTOR 2 (z=+32 -> Reactor Blast Door B z=-8)
+    this._buildHouse({ ...bkC, id: 's2_w1', name: 'MEDICAL TRIAGE LAB',     x: -15.0, z: 21, w: 11.0, d: 9.2, h: 4.2, doorSide: 'E', lightType: 'clinic', graffiti: ['FUSE PACK', 'NEEDED'] });
+    this._buildHouse({ ...bkO, id: 's2_e1', name: 'HYDROPONICS BAY',        x:  15.0, z: 21, w: 10.4, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...bkB, id: 's2_w2', name: 'CONTROL SUB-STATION',    x: -15.0, z:  3, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...bkR, id: 's2_e2', name: 'REACTOR GALLERY',        x:  15.0, z:  3, w: 10.6, d: 9.0, h: 4.4, doorSide: 'W', lightType: 'red', graffiti: ['REACTOR', 'OFFLINE'] });
+
+    // SECTOR 3 (z=-8 -> Welded Escape Grate z=-46)
+    this._buildHouse({ ...bkO, id: 's3_w1', name: 'MAINTENANCE TUNNEL BAY', x: -15.0, z: -18, w: 11.2, d: 9.2, h: 4.2, doorSide: 'E', lightType: 'warm', graffiti: ['WELDER', 'INSIDE'] });
+    this._buildHouse({ ...bkB, id: 's3_e1', name: 'SHELTER ARMORY VAULT',   x:  15.0, z: -18, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...bkC, id: 's3_w2', name: 'FLOODED PUMPING ROOM',   x: -15.0, z: -35, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...bkR, id: 's3_e2', name: 'BIO-WASTE STORAGE',      x:  15.0, z: -35, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
+
+    // SECTOR 4 (Surface Extraction Lift z=-46 -> -80)
+    this._buildHouse({ ...bkB, id: 's4_w1', name: 'LIFT CONTROL ROOM',      x: -16.0, z: -60, w: 10.8, d: 9.6, h: 4.4, doorSide: 'E', lightType: 'clinic', graffiti: ['SURFACE', 'ESCAPE'] });
+    this._buildHouse({ ...bkC, id: 's4_e1', name: 'EMERGENCY MED BAY',      x:  16.0, z: -60, w: 10.8, d: 9.6, h: 4.4, doorSide: 'W', lightType: 'warm' });
+
+    // 3 Physical Heavy Blast Doors & Welded Grate!
+    this._addNmoSectorDivider( 32, 'nmo_gate_1', 'BULKHEAD AIRLOCK A', 'slide_side', 'airlock', true);
+    this._addNmoSectorDivider( -8, 'nmo_gate_2', 'REACTOR BLAST DOOR B', 'slide_side', 'airlock', false);
+    this._addNmoSectorDivider(-46, 'nmo_gate_3', 'WELDED ESCAPE GRATE', 'breach', 'grate', true);
+
+    this._buildNmoSharedGenAndExtract('RESTORE REACTOR POWER', 'ACTIVATE SURFACE EXTRACTION LIFT (40s)', true);
+
+    // Bunker Crates, Gurneys, Silos, Sandbags & Barriers (strictly clear of doorways!)
+    this._addHospitalGurney(-3.0, 53.0, 0.25);
+    this._addHospitalGurney( 3.2, 39.0, -0.35);
+    this._addShippingContainer(-28.0, 12.0, true, 'containerBlue', false);
+    this._addShippingContainer( 28.0, -27.0, true, 'containerOlive', false);
+    this._addFuelSilo(-32, -62, 2.8, 6.5);
+    this._addFuelSilo( 32, -62, 2.8, 6.5);
+    this._addSandbagWall(-4.2, -58.0, 4, false);
+    this._addSandbagWall( 4.2, -58.0, 4, false);
+    this._addJerseyBarrier(2.4, 67.5, 2.4, false);
+    this._addJerseyBarrier(-2.4, 26.5, 2.4, false);
+    this._addJerseyBarrier(2.4, -14.5, 2.4, false);
+
+    // Reinforced Underground Concrete Bunker Perimeter Walls
+    for (let z = -82; z <= 82; z += 12) {
+      const seg = Math.min(12, 82 - z + 6);
+      this._addBox(0.7, 5.8, seg, -44, 2.9, z, this.mats.concrete, true, true);
+      this._addBox(0.7, 5.8, seg,  44, 2.9, z, this.mats.concrete, true, true);
+    }
+    for (let x = -44; x <= 44; x += 12) {
+      const seg = Math.min(12, 44 - x + 6);
+      this._addBox(seg, 5.8, 0.7, x, 2.9, -82, this.mats.concrete, true, true);
+      this._addBox(seg, 5.8, 0.7, x, 2.9,  82, this.mats.concrete, true, true);
+    }
+  }
+
+  _buildNmoPickups() {
+    const byId = {};
+    for (const h of this.houses) byId[h.id] = h;
+    const isShelter = this.mapId === 'nmo_shelter';
+
+    const addPk = (id, kind, houseId, offset, extra = {}) => {
+      const h = byId[houseId];
+      if (!h) return;
+      const base = offset === 'table' ? h.tablePos.clone() : new THREE.Vector3(h.x + offset[0], offset[1], h.z + offset[2]);
+      const mesh = this._createPickupVisual(extra.visual || kind, extra.weaponId);
+      mesh.position.copy(base);
+      this.root.add(mesh);
+      this.pickups.push({
+        id, kind, weaponId: extra.weaponId || null,
+        missionOnly: null,
+        label: extra.label || kind.toUpperCase(),
+        houseName: h.name, pos: base, mesh, collected: false, active: true
+      });
+    };
+
+    // === CHAINED NMRiH OBJECTIVE TOOLS & PARTS (Sector 1 -> Sector 2 -> Sector 3) ===
+    addPk('nmo_tool_1', 'nmo_tool_1', 's1_w1', [1.8, 0.36, 1.8], {
+      visual: isShelter ? 'dogtag' : 'nmo_cutters',
+      label: isShelter ? 'SECURITY OVERRIDE KEYCARD' : 'HEAVY BOLT CUTTERS'
+    });
+    addPk('nmo_part_1', 'nmo_part', 's2_w1', [1.8, 0.36, -1.8], {
+      visual: isShelter ? 'fuse' : 'nmo_fuel',
+      label: isShelter ? 'REACTOR FUSE PACK #1' : 'GASOLINE CAN #1'
+    });
+    addPk('nmo_part_2', 'nmo_part', 's2_e1', [-1.8, 0.36, 1.8], {
+      visual: isShelter ? 'fuse' : 'nmo_fuel',
+      label: isShelter ? 'REACTOR FUSE PACK #2' : 'GASOLINE CAN #2'
+    });
+    addPk('nmo_tool_2', 'nmo_tool_2', 's3_w1', [1.8, 0.36, 1.8], {
+      visual: isShelter ? 'nmo_welder' : 'blackbox',
+      label: isShelter ? 'ACETYLENE WELDING TORCH' : 'C4 BREACH CHARGE'
+    });
+
+    // === PROGRESSIVE SCAVENGEABLE ARSENAL (Stronger guns as you breach deeper sectors!) ===
+    addPk('nmo_wpn_axe',     'weapon', 's1_w1', 'table', { weaponId: 'fireaxe', label: 'HEAVY FIRE AXE' });
+    addPk('nmo_wpn_shotgun', 'weapon', 's1_e1', 'table', { weaponId: 'shotgun', label: 'M870 PUMP SHOTGUN' });
+    addPk('nmo_wpn_smg',     'weapon', 's1_w2', 'table', { weaponId: 'smg',     label: 'MP5A3 SMG' });
+    addPk('nmo_wpn_rev',     'weapon', 's1_e2', 'table', { weaponId: 'revolver', label: '.357 PYTHON MAGNUM' });
+
+    addPk('nmo_wpn_ump',     'weapon', 's2_w1', 'table', { weaponId: 'ump45',   label: 'UMP-45 TACTICAL SMG' });
+    addPk('nmo_wpn_m4a1',    'weapon', 's2_w2', 'table', { weaponId: 'm4a1',    label: 'M4A1 SOPMOD CARBINE' });
+    addPk('nmo_wpn_spas',    'weapon', 's2_e2', 'table', { weaponId: 'spas12',  label: 'SPAS-12 COMBAT SHOTGUN' });
+
+    addPk('nmo_wpn_scar',    'weapon', 's3_w1', 'table', { weaponId: 'scar',    label: 'SCAR-H 7.62 BATTLE RIFLE' });
+    addPk('nmo_wpn_vector',  'weapon', 's3_e1', 'table', { weaponId: 'vector',  label: 'KRISS VECTOR .45' });
+    addPk('nmo_wpn_deagle',  'weapon', 's3_w2', 'table', { weaponId: 'deagle',  label: 'DESERT EAGLE .50 AE' });
+    addPk('nmo_wpn_m249',    'weapon', 's3_e2', 'table', { weaponId: 'm249',    label: 'M249 SAW LMG' });
+
+    addPk('nmo_wpn_barrett', 'weapon', 's4_w1', 'table', { weaponId: 'barrett', label: 'M82A1 .50 CAL SNIPER' });
+    addPk('nmo_wpn_sniper',  'weapon', 's4_e1', 'table', { weaponId: 'sniper',  label: 'M24 HUNTING RIFLE' });
+
+    // === AMMO CRATES & MEDKITS IN EVERY SECTOR ===
+    addPk('nmo_ammo_1', 'ammo',   's1_w2', [1.8, 0.30, 1.6],  { label: 'AMMO CRATE' });
+    addPk('nmo_med_1',  'medkit', 's1_e1', [-1.8, 0.28, 1.6], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPk('nmo_ammo_2', 'ammo',   's2_w2', [1.8, 0.30, 1.6],  { label: 'AMMO CRATE' });
+    addPk('nmo_med_2',  'medkit', 's2_e1', 'table',           { label: 'PHARMACY MEDKIT + PILLS' });
+    addPk('nmo_ammo_3', 'ammo',   's3_w2', [1.8, 0.30, 1.6],  { label: 'SWAT AMMO CRATE' });
+    addPk('nmo_med_3',  'medkit', 's3_e1', [-1.8, 0.28, 1.6], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPk('nmo_ammo_4', 'ammo',   's4_w1', [1.8, 0.30, 1.8],  { label: 'EVAC AMMO CRATE' });
+    addPk('nmo_med_4',  'medkit', 's4_e1', [-1.8, 0.28, 1.8], { label: 'EVAC FIELD MEDKIT' });
+  }
+
+  _createPickupVisual(kind, weaponId) {
+    const group = new THREE.Group();
+    const gunMetal = this.mats.gunmetal;
+    const woodStock = this.mats.darkWood;
+
+    if (kind === 'weapon') {
+      if (weaponId === 'revolver') {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.085, 0.046), this.mats.metalDark);
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.085, 10), this.mats.metalDark);
+        cyl.rotation.z = Math.PI / 2; cyl.position.set(0.02, 0.01, 0);
+        const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.052, 0.034), this.mats.metalDark);
+        barrel.position.set(0.19, 0.022, 0);
+        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.14, 0.044), woodStock);
+        grip.position.set(-0.08, -0.09, 0); grip.rotation.z = -0.32;
+        group.add(frame, cyl, barrel, grip);
+      } else if (weaponId === 'shotgun') {
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.92, 10), gunMetal);
+        barrel.rotation.z = Math.PI / 2;
+        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.11, 0.07), woodStock);
+        stock.position.set(-0.42, -0.05, 0);
+        const pump = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.22, 10), woodStock);
+        pump.rotation.z = Math.PI / 2; pump.position.set(0.14, -0.04, 0);
+        group.add(barrel, stock, pump);
+      } else if (weaponId === 'spas12') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.072), gunMetal);
+        const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.068, 0.058), this.mats.metalDark);
+        shroud.position.set(0.34, 0.02, 0);
+        const foldStock = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.032, 0.052), this.mats.metalDark);
+        foldStock.position.set(-0.04, 0.095, 0);
+        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.14, 0.05), gunMetal);
+        grip.position.set(-0.20, -0.09, 0); grip.rotation.z = -0.25;
+        group.add(body, shroud, foldStock, grip);
+      } else if (weaponId === 'smg') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.12, 0.075), gunMetal);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.24, 10), gunMetal);
+        barrel.rotation.z = Math.PI / 2; barrel.position.set(0.3, 0.02, 0);
+        const mag = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.22, 0.048), gunMetal);
+        mag.position.set(0.08, -0.14, 0); mag.rotation.z = 0.22;
+        group.add(body, barrel, mag);
+      } else if (weaponId === 'rifle') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.11, 0.075), gunMetal);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.44, 10), gunMetal);
+        barrel.rotation.z = Math.PI / 2; barrel.position.set(0.44, 0.02, 0);
+        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.11, 0.068), woodStock);
+        stock.position.set(-0.38, -0.04, 0);
+        const mag = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.24, 0.048), woodStock);
+        mag.position.set(0.08, -0.14, 0); mag.rotation.z = 0.25;
+        group.add(body, barrel, stock, mag);
+      } else if (weaponId === 'm4a1') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.115, 0.072), gunMetal);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.072, 0.068), this.mats.metalDark);
+        rail.position.set(0.32, 0.015, 0);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 10), gunMetal);
+        barrel.rotation.z = Math.PI / 2; barrel.position.set(0.56, 0.018, 0);
+        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.065), gunMetal);
+        stock.position.set(-0.34, -0.01, 0);
+        const holo = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.056), gunMetal);
+        holo.position.set(0.02, 0.095, 0);
+        const mag = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.21, 0.044), this.mats.metalDark);
+        mag.position.set(0.08, -0.14, 0); mag.rotation.z = 0.18;
+        group.add(body, rail, barrel, stock, holo, mag);
+      } else if (weaponId === 'm249') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.105), gunMetal);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.48, 10), this.mats.metalDark);
+        barrel.rotation.z = Math.PI / 2; barrel.position.set(0.50, 0.03, 0);
+        const drum = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.19, 0.14), this.mats.containerOlive);
+        drum.position.set(0.06, -0.14, 0.02);
+        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.12, 0.075), gunMetal);
+        stock.position.set(-0.42, -0.02, 0);
+        group.add(body, barrel, drum, stock);
+      } else if (weaponId === 'sniper') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.095, 0.075), woodStock);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.66, 10), gunMetal);
+        barrel.rotation.z = Math.PI / 2; barrel.position.set(0.54, 0.04, 0);
+        const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.34, 10), gunMetal);
+        scope.rotation.z = Math.PI / 2; scope.position.set(0.04, 0.12, 0);
+        group.add(body, barrel, scope);
+      } else if (weaponId === 'fireaxe') {
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.92, 8), woodStock);
+        handle.rotation.z = Math.PI / 2;
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 0.036), this.mats.containerRed);
+        head.position.set(0.36, -0.05, 0);
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.02), this.mats.metalDark);
+        edge.position.set(0.36, -0.17, 0);
+        group.add(handle, head, edge);
+      } else if (weaponId === 'deagle') {
+        const slide = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.072, 0.046), this.mats.metalDark);
+        slide.position.set(0.04, 0.025, 0);
+        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.14, 0.044), gunMetal);
+        grip.position.set(-0.07, -0.075, 0); grip.rotation.z = -0.24;
+        group.add(slide, grip);
+      } else if (weaponId === 'ump45') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.072), gunMetal);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.24, 10), this.mats.metalDark);
+        barrel.rotation.z = Math.PI / 2; barrel.position.set(0.32, 0.02, 0);
+        const mag = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.25, 0.042), this.mats.metalDark);
+        mag.position.set(0.08, -0.16, 0);
+        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.05), gunMetal);
+        stock.position.set(-0.34, 0.0, 0);
+        group.add(body, barrel, mag, stock);
+      } else if (weaponId === 'vector') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.068), gunMetal);
+        const snout = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.064), this.mats.metalDark);
+        snout.position.set(0.18, -0.03, 0);
+        const mag = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.28, 0.036), this.mats.metalDark);
+        mag.position.set(0.14, -0.18, 0); mag.rotation.z = 0.25;
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.22, 8), this.mats.metalDark);
+        barrel.rotation.z = Math.PI / 2; barrel.position.set(0.34, 0.02, 0);
+        group.add(body, snout, mag, barrel);
+      } else if (weaponId === 'scar') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.125, 0.078), this.mats.containerOchre);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.42, 10), gunMetal);
+        barrel.rotation.z = Math.PI / 2; barrel.position.set(0.46, 0.02, 0);
+        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.13, 0.068), this.mats.containerOchre);
+        stock.position.set(-0.40, -0.01, 0);
+        const mag = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.20, 0.046), gunMetal);
+        mag.position.set(0.08, -0.14, 0);
+        const optic = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.22, 8), gunMetal);
+        optic.rotation.z = Math.PI / 2; optic.position.set(0.02, 0.105, 0);
+        group.add(body, barrel, stock, mag, optic);
+      } else if (weaponId === 'barrett') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.095), gunMetal);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.78, 10), this.mats.metalDark);
+        barrel.rotation.z = Math.PI / 2; barrel.position.set(0.70, 0.02, 0);
+        const brake = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.085, 0.12), this.mats.metalDark);
+        brake.position.set(1.10, 0.02, 0);
+        const mag = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.062), this.mats.metalDark);
+        mag.position.set(0.10, -0.15, 0);
+        const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.042, 0.42, 10), gunMetal);
+        scope.rotation.z = Math.PI / 2; scope.position.set(0.04, 0.14, 0);
+        group.add(body, barrel, brake, mag, scope);
+      }
+    } else if (kind === 'ammo') {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.22), this.mats.pkAmmo);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.045, 0.23), this.mats.pkAmmoStripe);
+      group.add(box, stripe);
+    } else if (kind === 'medkit') {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.26), this.mats.pkMed);
+      const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.03, 0.045), this.mats.pkCross);
+      const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.03, 0.15), this.mats.pkCross);
+      c1.position.y = 0.09; c2.position.y = 0.09;
+      group.add(box, c1, c2);
+    } else if (kind === 'fuse') {
+      const cell = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.38, 10), this.mats.pkFuse);
+      group.add(cell);
+    } else if (kind === 'dogtag') {
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.03, 0.28), this.mats.pkDogtag);
+      group.add(plate);
+    } else if (kind === 'relic') {
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), this.mats.pkRelic);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.16, 8), this.mats.stone);
+      base.position.y = -0.14;
+      group.add(skull, base);
+    } else if (kind === 'blackbox') {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.26), this.mats.pkBlackbox);
+      group.add(box);
+    } else if (kind === 'nmo_cutters') {
+      // Heavy Bolt Cutters (red insulated handles + steel cutting jaws!)
+      const h1 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.42, 6), this.mats.containerRed);
+      h1.rotation.z = 0.22; h1.position.set(-0.06, 0.05, 0);
+      const h2 = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.42, 6), this.mats.containerRed);
+      h2.rotation.z = -0.22; h2.position.set(0.06, 0.05, 0);
+      const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.04), this.mats.metalDark);
+      jaw.position.set(0, 0.26, 0);
+      group.add(h1, h2, jaw);
+    } else if (kind === 'nmo_fuel') {
+      // Bright Red Jerrycan / Gasoline Can
+      const can = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.16), this.mats.containerRed);
+      can.position.y = 0.10;
+      const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.14, 6), this.mats.pkAmmoStripe);
+      spout.rotation.z = -0.45; spout.position.set(0.12, 0.30, 0);
+      group.add(can, spout);
+    } else if (kind === 'nmo_welder') {
+      // Acetylene Welding Tank + Brass Torch Nozzle
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.44, 10), this.mats.pkFuse);
+      tank.position.y = 0.14;
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.022, 0.22, 6), this.mats.pkAmmoStripe);
+      nozzle.rotation.z = -0.65; nozzle.position.set(0.11, 0.34, 0);
+      group.add(tank, nozzle);
+    }
+
+    const haloColor =
+      kind === 'fuse' || kind === 'nmo_welder' ? 0x38d9ff :
+      kind === 'dogtag' ? 0x90d8ff :
+      kind === 'relic' || kind === 'nmo_fuel' ? 0xff4028 :
+      kind === 'blackbox' || kind === 'nmo_cutters' ? 0xffa828 :
+      kind === 'medkit' ? 0x44ff77 :
+      kind === 'ammo' ? 0xffb844 : 0xffe49c;
+    if (!this._haloMats[haloColor]) {
+      this._haloMats[haloColor] = new THREE.MeshBasicMaterial({ color: haloColor, transparent: true, opacity: 0.32 });
+    }
+    const halo = new THREE.Mesh(this._haloGeo, this._haloMats[haloColor]);
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.y = -0.05;
+    group.add(halo);
+    return group;
+  }
+
+  _buildPickups() {
+    const byId = {};
+    for (const h of this.houses) byId[h.id] = h;
+
+    const addPickup = (id, kind, houseId, offset, extra = {}) => {
+      const h = byId[houseId];
+      if (!h) return;
+      const base = offset === 'table' ? h.tablePos.clone() : new THREE.Vector3(h.x + offset[0], offset[1], h.z + offset[2]);
+      const mesh = this._createPickupVisual(kind, extra.weaponId);
+      mesh.position.copy(base);
+      this.root.add(mesh);
+      this.pickups.push({
+        id, kind, weaponId: extra.weaponId || null,
+        missionOnly: extra.missionOnly || null,
+        label: extra.label || kind.toUpperCase(),
+        houseName: h.name, pos: base, mesh, collected: false, active: true
+      });
+    };
+
+    // ALL 14 SCAVENGEABLE WEAPONS DISTRIBUTED ACROSS ALL 25 BUILDINGS (All 5 Huge Maps!)
+    addPickup('wpn_smg_cottage', 'weapon', 'cottage', 'table', { weaponId: 'smg', label: 'MP5A3 SMG' });
+    addPickup('wpn_shotgun_millers', 'weapon', 'millers', 'table', { weaponId: 'shotgun', label: 'M870 PUMP SHOTGUN' });
+    addPickup('wpn_m4a1_store', 'weapon', 'store', 'table', { weaponId: 'm4a1', label: 'M4A1 SOPMOD CARBINE' });
+    addPickup('wpn_fireaxe_cabin', 'weapon', 'cabin', 'table', { weaponId: 'fireaxe', label: 'HEAVY FIRE AXE' });
+    addPickup('wpn_revolver_red', 'weapon', 'redshack', 'table', { weaponId: 'revolver', label: '.357 PYTHON MAGNUM' });
+    addPickup('wpn_spas12_se', 'weapon', 'se_house', 'table', { weaponId: 'spas12', label: 'SPAS-12 COMBAT SHOTGUN' });
+    addPickup('wpn_rifle_barn', 'weapon', 'barn', 'table', { weaponId: 'rifle', label: 'AK-74M CARBINE' });
+    addPickup('wpn_m249_chapel', 'weapon', 'chapel', 'table', { weaponId: 'm249', label: 'M249 SAW LMG' });
+    addPickup('wpn_vector_motel', 'weapon', 'motel', 'table', { weaponId: 'vector', label: 'KRISS VECTOR .45' });
+    addPickup('wpn_scar_precinct', 'weapon', 'precinct', 'table', { weaponId: 'scar', label: 'SCAR-H 7.62 BATTLE RIFLE' });
+    addPickup('wpn_m249_warehouse', 'weapon', 'warehouse', 'table', { weaponId: 'm249', label: 'M249 SAW LMG' });
+    addPickup('wpn_sniper_school', 'weapon', 'school', 'table', { weaponId: 'sniper', label: 'M24 HUNTING RIFLE' });
+    addPickup('wpn_deagle_garage', 'weapon', 'garage', 'table', { weaponId: 'deagle', label: 'DESERT EAGLE .50 AE' });
+    addPickup('wpn_ump45_apartments', 'weapon', 'apartments', 'table', { weaponId: 'ump45', label: 'UMP-45 TACTICAL SMG' });
+    // High-tier weapons rewarding exploration of the 8 Expanded Outer District Buildings!
+    addPickup('wpn_fireaxe_fire', 'weapon', 'firestation', 'table', { weaponId: 'fireaxe', label: 'HEAVY FIRE AXE' });
+    addPickup('wpn_scar_lumber', 'weapon', 'lumbermill', 'table', { weaponId: 'scar', label: 'SCAR-H 7.62 BATTLE RIFLE' });
+    addPickup('wpn_deagle_post', 'weapon', 'postoffice', 'table', { weaponId: 'deagle', label: 'DESERT EAGLE .50 AE' });
+    addPickup('wpn_ump45_diner', 'weapon', 'diner', 'table', { weaponId: 'ump45', label: 'UMP-45 TACTICAL SMG' });
+    addPickup('wpn_barrett_water', 'weapon', 'waterworks', 'table', { weaponId: 'barrett', label: 'M82A1 .50 CAL SNIPER' });
+    addPickup('wpn_barrett_funeral', 'weapon', 'funeralhome', 'table', { weaponId: 'barrett', label: 'M82A1 .50 CAL SNIPER' });
+    addPickup('wpn_spas12_hardware', 'weapon', 'hardware', 'table', { weaponId: 'spas12', label: 'SPAS-12 COMBAT SHOTGUN' });
+    addPickup('wpn_vector_bus', 'weapon', 'busdepot', 'table', { weaponId: 'vector', label: 'KRISS VECTOR .45' });
+
+    // AMMO & MEDKITS across Inner & Outer Sectors (Medkits also grant Bandages + Phalanx Pills!)
+    addPickup('ammo_store', 'ammo', 'store', [-2.2, 0.3, -1.8], { label: 'AMMO CRATE' });
+    addPickup('ammo_barn', 'ammo', 'barn', [2.6, 0.3, 1.8], { label: 'AMMO CRATE' });
+    addPickup('ammo_se', 'ammo', 'se_house', [-2.0, 0.3, 1.6], { label: 'AMMO CRATE' });
+    addPickup('ammo_clinic', 'ammo', 'clinic', [-2.2, 0.3, 1.8], { label: 'AMMO CRATE' });
+    addPickup('ammo_precinct', 'ammo', 'precinct', [-2.6, 0.3, -2.0], { label: 'POLICE AMMO CRATE' });
+    addPickup('ammo_warehouse', 'ammo', 'warehouse', [2.8, 0.3, -2.2], { label: 'QUARANTINE AMMO CRATE' });
+    addPickup('ammo_safehouse', 'ammo', 'safehouse', [-2.2, 0.3, 1.8], { label: 'SAFEHOUSE AMMO' });
+    addPickup('ammo_fire', 'ammo', 'firestation', [-2.4, 0.3, 2.0], { label: 'OUTER AMMO CRATE' });
+    addPickup('ammo_lumber', 'ammo', 'lumbermill', [2.8, 0.3, -1.8], { label: 'OUTER AMMO CRATE' });
+    addPickup('ammo_water', 'ammo', 'waterworks', [-2.4, 0.3, -2.0], { label: 'OUTER AMMO CRATE' });
+    addPickup('ammo_bus', 'ammo', 'busdepot', [-2.6, 0.3, 1.8], { label: 'OUTER AMMO CRATE' });
+
+    addPickup('med_millers', 'medkit', 'millers', [-2.0, 0.28, 1.8], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPickup('med_clinic', 'medkit', 'clinic', 'table', { label: 'FIELD MEDKIT (+55 HP)' });
+    addPickup('med_chapel', 'medkit', 'chapel', [-2.4, 0.28, -2.8], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPickup('med_cabin', 'medkit', 'cabin', [1.8, 0.28, -1.5], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPickup('med_pharmacy', 'medkit', 'pharmacy', 'table', { label: 'PHARMACY MEDKIT + PILLS' });
+    addPickup('med_safehouse', 'medkit', 'safehouse', 'table', { label: 'SAFEHOUSE MEDKIT + BANDAGES' });
+    addPickup('med_motel', 'medkit', 'motel', [2.2, 0.28, -1.8], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPickup('med_diner', 'medkit', 'diner', [-2.2, 0.28, 1.8], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPickup('med_post', 'medkit', 'postoffice', [2.0, 0.28, -1.8], { label: 'FIELD MEDKIT (+55 HP)' });
+    addPickup('med_hardware', 'medkit', 'hardware', [2.2, 0.28, 1.6], { label: 'FIELD MEDKIT (+55 HP)' });
+
+    // CH.1 — BLACKOUT PROTOCOL: 5 FUSE CELLS (Inner + Outer Exploration!)
+    addPickup('fuse_1', 'fuse', 'cottage', [-2.0, 0.42, 1.8], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
+    addPickup('fuse_2', 'fuse', 'clinic', [2.2, 0.42, -1.6], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
+    addPickup('fuse_3', 'fuse', 'redshack', [1.6, 0.42, 1.5], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
+    addPickup('fuse_4', 'fuse', 'firestation', [2.2, 0.42, -1.8], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
+    addPickup('fuse_5', 'fuse', 'waterworks', [-2.0, 0.42, 2.0], { label: 'HIGH-VOLTAGE FUSE CELL', missionOnly: 'blackout_protocol' });
+
+    // CH.2 — MISSING IN THE DARK: 7 FALLEN SQUAD DOG TAGS
+    addPickup('tag_1', 'dogtag', 'cottage', [-2.0, 0.35, 1.8], { label: 'ALPHA-1 DOG TAG', missionOnly: 'lost_squad' });
+    addPickup('tag_2', 'dogtag', 'millers', [-2.2, 0.35, -1.6], { label: 'ALPHA-2 DOG TAG', missionOnly: 'lost_squad' });
+    addPickup('tag_3', 'dogtag', 'store', [-2.2, 0.35, 1.8], { label: 'ALPHA-3 DOG TAG', missionOnly: 'lost_squad' });
+    addPickup('tag_4', 'dogtag', 'se_house', [2.0, 0.35, -1.8], { label: 'ALPHA-4 DOG TAG', missionOnly: 'lost_squad' });
+    addPickup('tag_5', 'dogtag', 'chapel', [2.4, 0.35, -2.5], { label: 'ALPHA-5 DOG TAG', missionOnly: 'lost_squad' });
+    addPickup('tag_6', 'dogtag', 'diner', [2.0, 0.35, 1.8], { label: 'ALPHA-6 DOG TAG', missionOnly: 'lost_squad' });
+    addPickup('tag_7', 'dogtag', 'funeralhome', [-2.2, 0.35, 1.8], { label: 'ALPHA-7 DOG TAG', missionOnly: 'lost_squad' });
+
+    // CH.3 — BLOOD RITUAL: 7 CURSED RELICS
+    addPickup('relic_1', 'relic', 'cottage', [-1.8, 0.42, 1.6], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
+    addPickup('relic_2', 'relic', 'redshack', [1.8, 0.42, -1.6], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
+    addPickup('relic_3', 'relic', 'cabin', [-1.8, 0.42, 1.4], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
+    addPickup('relic_4', 'relic', 'barn', [-2.8, 0.42, -2.0], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
+    addPickup('relic_5', 'relic', 'chapel', [2.4, 0.42, 2.2], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
+    addPickup('relic_6', 'relic', 'hardware', [-2.2, 0.42, -1.8], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
+    addPickup('relic_7', 'relic', 'lumbermill', [-2.4, 0.42, 2.0], { label: 'DESTROY CURSED RELIC', missionOnly: 'cursed_totems' });
+
+    // CH.4 — SIGNAL UPLOAD: BLACK-BOX FLIGHT RECORDER (Deep in far outer North sector!)
+    addPickup('blackbox_1', 'blackbox', 'lumbermill', [-2.4, 0.36, -1.8], { label: 'ENCRYPTED BLACK-BOX', missionOnly: 'black_box' });
+  }
+
+  _buildDarkRain() {
+    // Subtle dark falling rain ONLY — ZERO floating white dust particles!
+    const rainCount = 240;
+    const pos = new Float32Array(rainCount * 6);
+    for (let i = 0; i < rainCount; i++) {
+      const rx = (Math.random() - 0.5) * 26;
+      const ry = Math.random() * 12;
+      const rz = (Math.random() - 0.5) * 26;
+      pos[i * 6] = rx; pos[i * 6 + 1] = ry; pos[i * 6 + 2] = rz;
+      pos[i * 6 + 3] = rx - 0.06; pos[i * 6 + 4] = ry - 0.45; pos[i * 6 + 5] = rz - 0.03;
+    }
+    this.rainGeo = new THREE.BufferGeometry();
+    this.rainGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.rainLines = new THREE.LineSegments(
+      this.rainGeo,
+      new THREE.LineBasicMaterial({ color: 0x3b4858, transparent: true, opacity: 0.16, depthWrite: false })
+    );
+    this.root.add(this.rainLines);
+  }
+
+  setParticleQuality(mode) {
+    if (this.rainLines) {
+      this.rainLines.visible = mode !== 'off';
+      this.rainLines.material.opacity = mode === 'minimal' ? 0.1 : mode === 'rich' ? 0.22 : 0.15;
+    }
+  }
+
+  setPowerRestored(restored) {
+    const col = restored ? 0x22ff66 : 0xff2211;
+    this.genLed.material.color.setHex(col);
+    this.genLedLight.color.setHex(col);
+    for (const fl of this.emergencyLights) fl.intensity = restored ? 9.5 : 0;
+  }
+
+  markPickupCollected(id) {
+    const p = this.pickups.find((x) => x.id === id);
+    if (!p || !p.active || p.collected) return null;
+    p.collected = true;
+    p.mesh.visible = false;
+    return p;
+  }
+
+  configureForMission(missionId) {
+    for (const p of this.pickups) {
+      p.collected = false;
+      p.active = !p.missionOnly || p.missionOnly === missionId;
+      p.mesh.visible = p.active;
+    }
+  }
+
+  getHouseAt(x, z) {
+    for (const h of this.houses) {
+      if (x >= h.minX && x <= h.maxX && z >= h.minZ && z <= h.maxZ) return h;
+    }
+    return null;
+  }
+
+  // =========================================================================
+  // STATIC GEOMETRY BATCHER — Collapses 3,000+ static world meshes into ~30
+  // batched draw calls (1 per unique material + shadow flags) with 0 visual loss!
+  // =========================================================================
+  _mergeStaticMeshes() {
+    this.root.updateMatrixWorld(true);
+    const buckets = new Map();
+    const toRemove = [];
+
+    this.root.traverse((obj) => {
+      if (!obj.isMesh || obj.userData?.dynamic || Array.isArray(obj.material)) return;
+      const geo = obj.geometry;
+      if (!geo || !geo.attributes || !geo.attributes.position) return;
+      const mat = obj.material;
+      if (!mat) return;
+      const hasUv = Boolean(geo.attributes.uv);
+      const key = `${mat.uuid}|${obj.castShadow ? 1 : 0}|${obj.receiveShadow ? 1 : 0}|${hasUv ? 1 : 0}`;
+      let b = buckets.get(key);
+      if (!b) {
+        b = { mat, castShadow: obj.castShadow, receiveShadow: obj.receiveShadow, hasUv, items: [], totalVerts: 0 };
+        buckets.set(key, b);
+      }
+      const idx = geo.index;
+      const vCount = idx ? idx.count : geo.attributes.position.count;
+      if (vCount <= 0) return;
+      b.items.push({ mesh: obj, geo, vCount });
+      b.totalVerts += vCount;
+      toRemove.push(obj);
+    });
+
+    const vPos = new THREE.Vector3();
+    const vNorm = new THREE.Vector3();
+    const normMat = new THREE.Matrix3();
+    const mergedMeshes = [];
+
+    for (const b of buckets.values()) {
+      if (b.items.length === 0) continue;
+      const positions = new Float32Array(b.totalVerts * 3);
+      const normals = new Float32Array(b.totalVerts * 3);
+      const uvs = b.hasUv ? new Float32Array(b.totalVerts * 2) : null;
+      let cursor = 0;
+
+      for (let m = 0; m < b.items.length; m++) {
+        const { mesh, geo } = b.items[m];
+        if (!geo.attributes.normal) geo.computeVertexNormals();
+        const posAttr = geo.attributes.position;
+        const normAttr = geo.attributes.normal;
+        const uvAttr = b.hasUv ? geo.attributes.uv : null;
+        const idx = geo.index;
+        const matW = mesh.matrixWorld;
+        normMat.getNormalMatrix(matW);
+        const flipWinding = matW.determinant() < 0;
+
+        const count = idx ? idx.count : posAttr.count;
+        for (let i = 0; i < count; i += 3) {
+          const i0 = idx ? idx.getX(i) : i;
+          const i1 = idx ? idx.getX(i + (flipWinding ? 2 : 1)) : (i + (flipWinding ? 2 : 1));
+          const i2 = idx ? idx.getX(i + (flipWinding ? 1 : 2)) : (i + (flipWinding ? 1 : 2));
+          const tri = [i0, i1, i2];
+          for (let t = 0; t < 3; t++) {
+            const vi = tri[t];
+            vPos.fromBufferAttribute(posAttr, vi).applyMatrix4(matW);
+            const p3 = cursor * 3;
+            positions[p3] = vPos.x;
+            positions[p3 + 1] = vPos.y;
+            positions[p3 + 2] = vPos.z;
+
+            vNorm.fromBufferAttribute(normAttr, vi).applyMatrix3(normMat).normalize();
+            normals[p3] = vNorm.x;
+            normals[p3 + 1] = vNorm.y;
+            normals[p3 + 2] = vNorm.z;
+
+            if (uvs && uvAttr) {
+              const p2 = cursor * 2;
+              uvs[p2] = uvAttr.getX(vi);
+              uvs[p2 + 1] = uvAttr.getY(vi);
+            }
+            cursor++;
+          }
+        }
+      }
+
+      const mergedGeo = new THREE.BufferGeometry();
+      mergedGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      mergedGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      if (uvs) mergedGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      mergedGeo.computeBoundingSphere();
+
+      const mergedMesh = new THREE.Mesh(mergedGeo, b.mat);
+      mergedMesh.castShadow = b.castShadow;
+      mergedMesh.receiveShadow = b.receiveShadow;
+      mergedMesh.matrixAutoUpdate = false;
+      mergedMesh.updateMatrix();
+      this.root.add(mergedMesh);
+      mergedMeshes.push(mergedMesh);
+    }
+
+    // Remove and dispose original unbatched static meshes + prune empty Groups
+    const disposedGeos = new Set();
+    for (let i = 0; i < toRemove.length; i++) {
+      const m = toRemove[i];
+      if (m.parent) m.parent.remove(m);
+      if (m.geometry && !disposedGeos.has(m.geometry)) {
+        disposedGeos.add(m.geometry);
+        m.geometry.dispose();
+      }
+    }
+    const emptyGroups = [];
+    this.root.traverse((obj) => {
+      if (obj !== this.root && obj.isGroup && obj.children.length === 0) emptyGroups.push(obj);
+    });
+    for (const g of emptyGroups) {
+      if (g.parent) g.parent.remove(g);
+    }
+
+    // Replace unbatched shootables with the compact merged world meshes
+    this.shootables = mergedMeshes;
+  }
+
+  // =========================================================================
+  // 2D SPATIAL HASH GRID FOR FAST O(1) COLLISION & FLAT TYPED RAYCAST BUFFER
+  // =========================================================================
+  _buildSpatialGrid() {
+    const cell = 8.0;
+    const minCoord = -this.worldRadius - 4;
+    const dim = Math.ceil(((this.worldRadius + 4) * 2) / cell);
+    const buckets = new Array(dim * dim);
+    for (let i = 0; i < buckets.length; i++) buckets[i] = [];
+
+    for (let i = 0; i < this.colliders.length; i++) {
+      const c = this.colliders[i];
+      if (c.disabled) continue;
+      const cx0 = Math.max(0, Math.floor((c.minX - minCoord) / cell));
+      const cx1 = Math.min(dim - 1, Math.floor((c.maxX - minCoord) / cell));
+      const cz0 = Math.max(0, Math.floor((c.minZ - minCoord) / cell));
+      const cz1 = Math.min(dim - 1, Math.floor((c.maxZ - minCoord) / cell));
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const row = cz * dim;
+        for (let cx = cx0; cx <= cx1; cx++) {
+          buckets[row + cx].push(c);
+        }
+      }
+    }
+    this._colGrid = { cell, invCell: 1 / cell, minCoord, dim, buckets };
+
+    // Pack active lightBlockers into a tightly-packed Float32Array (6 floats per AABB) for cache-friendly raycasting
+    const lb = this.lightBlockers;
+    const activeLb = [];
+    for (let i = 0; i < lb.length; i++) {
+      if (!lb[i].disabled) activeLb.push(lb[i]);
+    }
+    const flat = new Float32Array(activeLb.length * 6);
+    for (let i = 0; i < activeLb.length; i++) {
+      const b = activeLb[i];
+      const k = i * 6;
+      flat[k] = b.minX; flat[k + 1] = b.maxX;
+      flat[k + 2] = b.minY; flat[k + 3] = b.maxY;
+      flat[k + 4] = b.minZ; flat[k + 5] = b.maxZ;
+    }
+    this._lbFlat = flat;
+  }
+
+  isBlocked(x, z, radius = 0.42) {
+    if (Math.abs(x) > this.worldRadius - 1 || Math.abs(z) > this.worldRadius - 1) return true;
+    const g = this._colGrid;
+    if (g) {
+      const cx0 = Math.max(0, Math.floor((x - radius - g.minCoord) * g.invCell));
+      const cx1 = Math.min(g.dim - 1, Math.floor((x + radius - g.minCoord) * g.invCell));
+      const cz0 = Math.max(0, Math.floor((z - radius - g.minCoord) * g.invCell));
+      const cz1 = Math.min(g.dim - 1, Math.floor((z + radius - g.minCoord) * g.invCell));
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const row = cz * g.dim;
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const list = g.buckets[row + cx];
+          for (let i = 0; i < list.length; i++) {
+            const c = list[i];
+            if (c.disabled) continue;
+            if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+    for (let i = 0; i < this.colliders.length; i++) {
+      const c = this.colliders[i];
+      if (c.disabled) continue;
+      if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // =========================================================================
+  // BAKED 2D NAVIGATION GRID & ZERO-GC A* PATHFINDING (Zero Stuck Zombies!)
+  // Uses 0.85m cells + exact collider-rasterized cardinal/diagonal edge masks
+  // so paths NEVER leak through thin walls and ALWAYS thread 1.85m doorways.
+  // =========================================================================
+  _buildNavGrid() {
+    const cell = 1.0;
+    const minCoord = -this.worldRadius;
+    const dim = Math.ceil((this.worldRadius * 2) / cell);
+    const total = dim * dim;
+    const grid = new Uint8Array(total);
+    const edges = new Uint8Array(total); // bits: 0=E, 1=W, 2=S, 3=N, 4=SE, 5=NE, 6=SW, 7=NW
+
+    const rCell = 0.44; // Matches ENEMY_RADIUS (0.44); 1.85m doors guarantee >= 0.50m clearance!
+    const rEdge = 0.41; // Exact swept corridor half-width along every cardinal cell-to-cell edge
+
+    // 1. Initialize world bounds & default cardinal connectivity
+    const bound = this.worldRadius - 1.15;
+    for (let cz = 0; cz < dim; cz++) {
+      const wz = minCoord + (cz + 0.5) * cell;
+      const outZ = Math.abs(wz) > bound;
+      for (let cx = 0; cx < dim; cx++) {
+        const idx = cz * dim + cx;
+        const wx = minCoord + (cx + 0.5) * cell;
+        if (outZ || Math.abs(wx) > bound) {
+          grid[idx] = 1;
+          continue;
+        }
+        let mask = 0;
+        if (cx + 1 < dim) mask |= 1; // E
+        if (cx > 0) mask |= 2;       // W
+        if (cz + 1 < dim) mask |= 4; // S
+        if (cz > 0) mask |= 8;       // N
+        edges[idx] = mask;
+      }
+    }
+
+    // 2. Rasterize EVERY solid collider directly onto cells & cardinal edges (O(colliders), <1ms, 100% exact!)
+    const cols = this.colliders;
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i];
+      if (c.disabled) continue;
+      const pad = Math.max(rCell, rEdge) + cell;
+      const cx0 = Math.max(0, Math.floor((c.minX - pad - minCoord) / cell));
+      const cx1 = Math.min(dim - 1, Math.ceil((c.maxX + pad - minCoord) / cell));
+      const cz0 = Math.max(0, Math.floor((c.minZ - pad - minCoord) / cell));
+      const cz1 = Math.min(dim - 1, Math.ceil((c.maxZ + pad - minCoord) / cell));
+
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const wz = minCoord + (cz + 0.5) * cell;
+        const hitZCell = wz + rCell > c.minZ && wz - rCell < c.maxZ;
+        const hitZEdge = wz + rEdge > c.minZ && wz - rEdge < c.maxZ;
+        const hitZSouth = wz + cell + rEdge > c.minZ && wz - rEdge < c.maxZ;
+        const row = cz * dim;
+
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const wx = minCoord + (cx + 0.5) * cell;
+          const idx = row + cx;
+
+          // Cell center clearance check
+          if (hitZCell && wx + rCell > c.minX && wx - rCell < c.maxX) {
+            grid[idx] = 1;
+          }
+          // East edge (cx,cz) <-> (cx+1,cz): exact swept AABB [wx-rEdge, wx+cell+rEdge] x [wz-rEdge, wz+rEdge]
+          if (cx + 1 < dim && hitZEdge && wx + cell + rEdge > c.minX && wx - rEdge < c.maxX) {
+            edges[idx] &= ~1;
+            edges[idx + 1] &= ~2;
+          }
+          // South edge (cx,cz) <-> (cx,cz+1): exact swept AABB [wx-rEdge, wx+rEdge] x [wz-rEdge, wz+cell+rEdge]
+          if (cz + 1 < dim && hitZSouth && wx + rEdge > c.minX && wx - rEdge < c.maxX) {
+            edges[idx] &= ~4;
+            edges[idx + dim] &= ~8;
+          }
+        }
+      }
+    }
+
+    // 3. Strip edges touching blocked cells, then compute exact corner-safe diagonal edges!
+    for (let cz = 0; cz < dim; cz++) {
+      const row = cz * dim;
+      for (let cx = 0; cx < dim; cx++) {
+        const idx = row + cx;
+        if (grid[idx] !== 0) {
+          edges[idx] = 0;
+          if (cx + 1 < dim) edges[idx + 1] &= ~2;
+          if (cx > 0) edges[idx - 1] &= ~1;
+          if (cz + 1 < dim) edges[idx + dim] &= ~8;
+          if (cz > 0) edges[idx - dim] &= ~4;
+        }
+      }
+    }
+
+    for (let cz = 0; cz < dim; cz++) {
+      const row = cz * dim;
+      for (let cx = 0; cx < dim; cx++) {
+        const idx = row + cx;
+        const m = edges[idx];
+        if (m === 0) continue;
+        let diag = 0;
+        // A diagonal move across a 1x1 cell square is 100% obstacle-free iff all 4 sides of that square are open!
+        if ((m & 1) && (m & 4) && (edges[idx + 1] & 4) && (edges[idx + dim] & 1) && grid[idx + dim + 1] === 0) {
+          diag |= 16; // SE
+        }
+        if ((m & 1) && (m & 8) && (edges[idx + 1] & 8) && (edges[idx - dim] & 1) && grid[idx - dim + 1] === 0) {
+          diag |= 32; // NE
+        }
+        if ((m & 2) && (m & 4) && (edges[idx - 1] & 4) && (edges[idx + dim] & 2) && grid[idx + dim - 1] === 0) {
+          diag |= 64; // SW
+        }
+        if ((m & 2) && (m & 8) && (edges[idx - 1] & 8) && (edges[idx - dim] & 2) && grid[idx - dim - 1] === 0) {
+          diag |= 128; // NW
+        }
+        edges[idx] = m | diag;
+      }
+    }
+
+    this._nav = {
+      cell,
+      minCoord,
+      dim,
+      total,
+      grid,
+      edges,
+      gen: 0,
+      seenGen: new Uint32Array(total),
+      closedGen: new Uint32Array(total),
+      gScore: new Float32Array(total),
+      fScore: new Float32Array(total),
+      parent: new Int32Array(total),
+      heap: new Int32Array(total + 8)
+    };
+  }
+
+  _worldToCell(wx, wz) {
+    const n = this._nav;
+    const cx = Math.max(0, Math.min(n.dim - 1, Math.floor((wx - n.minCoord) / n.cell)));
+    const cz = Math.max(0, Math.min(n.dim - 1, Math.floor((wz - n.minCoord) / n.cell)));
+    return [cx, cz];
+  }
+
+  _cellToWorld(cx, cz) {
+    const n = this._nav;
+    return {
+      x: n.minCoord + (cx + 0.5) * n.cell,
+      z: n.minCoord + (cz + 0.5) * n.cell
+    };
+  }
+
+  _findNearestWalkableCell(cx, cz, maxR = 6, refWx = null, refWz = null) {
+    const n = this._nav;
+    const dim = n.dim;
+    const hasRef = refWx !== null && refWz !== null;
+    if (n.grid[cz * dim + cx] === 0) {
+      if (!hasRef) return [cx, cz];
+      const pt = this._cellToWorld(cx, cz);
+      if (this.hasLineOfSight(refWx, refWz, pt.x, pt.z, 0.45)) return [cx, cz];
+    }
+
+    // Pass 1: strictly stay on the SAME side of any wall as (refWx, refWz)!
+    let bestLos = null, bestLosD2 = 1e9;
+    let bestAny = null, bestAnyD2 = 1e9;
+    for (let r = 0; r <= maxR; r++) {
+      for (let dz = -r; dz <= r; dz++) {
+        const nz = cz + dz;
+        if (nz < 0 || nz >= dim) continue;
+        for (let dx = -r; dx <= r; dx++) {
+          if (r > 0 && Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+          const nx = cx + dx;
+          if (nx < 0 || nx >= dim) continue;
+          if (n.grid[nz * dim + nx] !== 0) continue;
+          const pt = this._cellToWorld(nx, nz);
+          const d2 = hasRef ? (pt.x - refWx) ** 2 + (pt.z - refWz) ** 2 : (dx * dx + dz * dz);
+          if (d2 < bestAnyD2) { bestAnyD2 = d2; bestAny = [nx, nz]; }
+          if (hasRef && d2 < bestLosD2 && this.hasLineOfSight(refWx, refWz, pt.x, pt.z, 0.45)) {
+            bestLosD2 = d2;
+            bestLos = [nx, nz];
+          }
+        }
+      }
+      if (bestLos) return bestLos;
+      if (!hasRef && bestAny) return bestAny;
+    }
+    return bestLos || bestAny;
+  }
+
+  findClearSpotNear(wx, wz, radius = 0.45) {
+    if (!this.isBlocked(wx, wz, radius)) return { x: wx, z: wz };
+    if (this._nav) {
+      const [cx, cz] = this._worldToCell(wx, wz);
+      const cell = this._findNearestWalkableCell(cx, cz, 6, wx, wz);
+      if (cell) {
+        const pt = this._cellToWorld(cell[0], cell[1]);
+        if (!this.isBlocked(pt.x, pt.z, radius)) return pt;
+      }
+    }
+    for (let r = 0.8; r <= 3.6; r += 0.7) {
+      for (let a = 0; a < 12; a++) {
+        const ang = (a / 12) * Math.PI * 2;
+        const tx = wx + Math.cos(ang) * r;
+        const tz = wz + Math.sin(ang) * r;
+        if (!this.isBlocked(tx, tz, radius)) return { x: tx, z: tz };
+      }
+    }
+    return null;
+  }
+
+  findPath(sx, sz, gx, gz, maxExpanded = 1800) {
+    const n = this._nav;
+    if (!n) return null;
+
+    // Fast path: if direct unobstructed walk line exists (with body clearance), skip A*!
+    if (this.hasWalkClearance(sx, sz, gx, gz, 0.44)) {
+      return [{ x: gx, z: gz }];
+    }
+
+    const sRaw = this._worldToCell(sx, sz);
+    const gRaw = this._worldToCell(gx, gz);
+    const startCell = this._findNearestWalkableCell(sRaw[0], sRaw[1], 6, sx, sz);
+    const goalCell = this._findNearestWalkableCell(gRaw[0], gRaw[1], 6, gx, gz);
+    if (!startCell || !goalCell) return null;
+
+    const dim = n.dim;
+    const startIdx = startCell[1] * dim + startCell[0];
+    const goalIdx = goalCell[1] * dim + goalCell[0];
+    if (startIdx === goalIdx) return [{ x: gx, z: gz }];
+
+    n.gen = (n.gen + 1) >>> 0;
+    if (n.gen === 0) {
+      n.seenGen.fill(0);
+      n.closedGen.fill(0);
+      n.gen = 1;
+    }
+    const gen = n.gen;
+    const { edges, seenGen, closedGen, gScore, fScore, parent, heap } = n;
+
+    let heapSize = 0;
+    const heapPush = (idx) => {
+      let i = heapSize++;
+      heap[i] = idx;
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (fScore[heap[i]] < fScore[heap[p]]) {
+          const tmp = heap[i]; heap[i] = heap[p]; heap[p] = tmp;
+          i = p;
+        } else break;
+      }
+    };
+    const heapPop = () => {
+      const top = heap[0];
+      heapSize--;
+      if (heapSize > 0) {
+        heap[0] = heap[heapSize];
+        let i = 0;
+        while (true) {
+          const l = (i << 1) + 1;
+          const r = l + 1;
+          let smallest = i;
+          if (l < heapSize && fScore[heap[l]] < fScore[heap[smallest]]) smallest = l;
+          if (r < heapSize && fScore[heap[r]] < fScore[heap[smallest]]) smallest = r;
+          if (smallest !== i) {
+            const tmp = heap[i]; heap[i] = heap[smallest]; heap[smallest] = tmp;
+            i = smallest;
+          } else break;
+        }
+      }
+      return top;
+    };
+
+    const gCx = goalCell[0], gCz = goalCell[1];
+    const octile = (cx, cz) => {
+      const dx = Math.abs(cx - gCx);
+      const dz = Math.abs(cz - gCz);
+      return (dx + dz) + (1.4142 - 2) * (dx < dz ? dx : dz);
+    };
+
+    seenGen[startIdx] = gen;
+    gScore[startIdx] = 0;
+    fScore[startIdx] = octile(startCell[0], startCell[1]);
+    parent[startIdx] = -1;
+    heapPush(startIdx);
+
+    let bestIdx = startIdx;
+    let bestH = fScore[startIdx];
+    let expanded = 0;
+
+    // 8-direction neighbor deltas matching edges bitmask (0=E, 1=W, 2=S, 3=N, 4=SE, 5=NE, 6=SW, 7=NW)
+    const dIdx = [1, -1, dim, -dim, dim + 1, -dim + 1, dim - 1, -dim - 1];
+    const dX = [1, -1, 0, 0, 1, 1, -1, -1];
+    const dZ = [0, 0, 1, -1, 1, -1, 1, -1];
+    const dCost = [1, 1, 1, 1, 1.4142, 1.4142, 1.4142, 1.4142];
+
+    while (heapSize > 0 && expanded < maxExpanded) {
+      const cur = heapPop();
+      if (closedGen[cur] === gen) continue;
+      closedGen[cur] = gen;
+      expanded++;
+
+      if (cur === goalIdx) { bestIdx = goalIdx; break; }
+
+      const cx = cur % dim;
+      const cz = (cur / dim) | 0;
+      const hCur = octile(cx, cz);
+      if (hCur < bestH) { bestH = hCur; bestIdx = cur; }
+
+      const mask = edges[cur];
+      const baseG = gScore[cur];
+      for (let d = 0; d < 8; d++) {
+        if ((mask & (1 << d)) === 0) continue;
+        const nIdx = cur + dIdx[d];
+        if (closedGen[nIdx] === gen) continue;
+        const candG = baseG + dCost[d];
+        if (seenGen[nIdx] !== gen || candG < gScore[nIdx]) {
+          seenGen[nIdx] = gen;
+          gScore[nIdx] = candG;
+          fScore[nIdx] = candG + octile(cx + dX[d], cz + dZ[d]) * 1.04;
+          parent[nIdx] = cur;
+          heapPush(nIdx);
+        }
+      }
+    }
+
+    if (bestIdx === startIdx) return null;
+
+    // Reconstruct raw cell path (including startCell center if zombie was offset near a corner)
+    const raw = [];
+    let cur = bestIdx;
+    while (cur !== -1 && cur !== startIdx && raw.length < 220) {
+      const cx = cur % dim;
+      const cz = (cur / dim) | 0;
+      raw.push(this._cellToWorld(cx, cz));
+      cur = parent[cur];
+    }
+    const startCenter = this._cellToWorld(startCell[0], startCell[1]);
+    if (Math.hypot(startCenter.x - sx, startCenter.z - sz) > 0.35) {
+      raw.push(startCenter);
+    }
+    raw.reverse();
+    if (bestIdx === goalIdx) raw.push({ x: gx, z: gz });
+    if (raw.length <= 2) return raw;
+
+    // Smooth string-pulling simplification so zombies take natural straight diagonals around corners!
+    const smooth = [];
+    let anchorX = sx, anchorZ = sz;
+    let i = 0;
+    while (i < raw.length) {
+      let furthest = i;
+      const limit = Math.min(raw.length - 1, i + 14);
+      for (let j = limit; j > i; j--) {
+        if (this.hasWalkClearance(anchorX, anchorZ, raw[j].x, raw[j].z, 0.45)) {
+          furthest = j;
+          break;
+        }
+      }
+      smooth.push(raw[furthest]);
+      anchorX = raw[furthest].x;
+      anchorZ = raw[furthest].z;
+      i = furthest + 1;
+    }
+    return smooth;
+  }
+
+  // Checks if a circle of `radius` can walk in a straight line from (ax,az) to (bx,bz) without hitting obstacles
+  hasWalkClearance(ax, az, bx, bz, radius = 0.44) {
+    const dx = bx - ax, dz = bz - az;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.2) return true;
+    // Reject if any thin wall cuts the center line
+    if (!this.hasLineOfSight(ax, az, bx, bz, 0.45)) return false;
+    const steps = Math.max(2, Math.ceil(dist / 0.42));
+    for (let s = 1; s < steps; s++) {
+      const t = s / steps;
+      if (this.isBlocked(ax + dx * t, az + dz * t, radius)) return false;
+    }
+    return true;
+  }
+
+  resolveMovement(pos, nextX, nextZ, radius = 0.4) {
+    let x = Math.max(-this.worldRadius + 1, Math.min(this.worldRadius - 1, nextX));
+    let z = pos.z;
+    if (this.isBlocked(x, z, radius)) x = pos.x;
+    z = Math.max(-this.worldRadius + 1, Math.min(this.worldRadius - 1, nextZ));
+    if (this.isBlocked(x, z, radius)) z = pos.z;
+    pos.x = x;
+    pos.z = z;
+  }
+
+  // Exact 2D slab ray-vs-AABB line-of-sight check against all solid walls, house partitions, fences & vehicles
+  hasLineOfSight(ax, az, bx, bz, minBlockY = 1.2) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const lenSq = dx * dx + dz * dz;
+    if (lenSq < 0.0001) return true;
+
+    const invDx = Math.abs(dx) > 1e-6 ? 1 / dx : 1e9;
+    const invDz = Math.abs(dz) > 1e-6 ? 1 / dz : 1e9;
+    const segMinX = ax < bx ? ax : bx;
+    const segMaxX = ax > bx ? ax : bx;
+    const segMinZ = az < bz ? az : bz;
+    const segMaxZ = az > bz ? az : bz;
+
+    const cols = this.colliders;
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i];
+      if ((c.maxY || 2) < minBlockY) continue;
+      if (c.maxX < segMinX || c.minX > segMaxX || c.maxZ < segMinZ || c.minZ > segMaxZ) continue;
+
+      // Slab intersection on X (parametric t in [0, 1])
+      const tx1 = (c.minX - ax) * invDx;
+      const tx2 = (c.maxX - ax) * invDx;
+      let tmin = tx1 < tx2 ? tx1 : tx2;
+      let tmax = tx1 > tx2 ? tx1 : tx2;
+
+      // Slab intersection on Z
+      const tz1 = (c.minZ - az) * invDz;
+      const tz2 = (c.maxZ - az) * invDz;
+      const tzmin = tz1 < tz2 ? tz1 : tz2;
+      const tzmax = tz1 > tz2 ? tz1 : tz2;
+      if (tzmin > tmin) tmin = tzmin;
+      if (tzmax < tmax) tmax = tzmax;
+
+      if (tmax >= (tmin > 0.02 ? tmin : 0.02) && tmin < 0.98) {
+        return false; // Blocked by a solid wall or fence!
+      }
+    }
+    return true;
+  }
+
+  // Exact 3D slab ray-vs-AABB distance against all walls, partitions, door headers, ceilings & ground
+  // Packed Float32Array inner loop for ultra-fast zero-GC flashlight clamping & bullet wall hits!
+  raycastWallDistance(ox, oy, oz, dx, dy, dz, maxDist = 52) {
+    let best = maxDist;
+
+    // Ground plane intersection (y = 0.05)
+    if (dy < -1e-4 && oy > 0.05) {
+      const tGround = (0.05 - oy) / dy;
+      if (tGround > 0.02 && tGround < best) best = tGround;
+    }
+
+    const invDx = Math.abs(dx) > 1e-6 ? 1 / dx : (dx >= 0 ? 1e9 : -1e9);
+    const invDy = Math.abs(dy) > 1e-6 ? 1 / dy : (dy >= 0 ? 1e9 : -1e9);
+    const invDz = Math.abs(dz) > 1e-6 ? 1 / dz : (dz >= 0 ? 1e9 : -1e9);
+
+    const flat = this._lbFlat;
+    const len = flat ? flat.length : 0;
+    for (let k = 0; k < len; k += 6) {
+      const tx1 = (flat[k] - ox) * invDx;
+      const tx2 = (flat[k + 1] - ox) * invDx;
+      let tmin = tx1 < tx2 ? tx1 : tx2;
+      let tmax = tx1 > tx2 ? tx1 : tx2;
+      if (tmax <= 0.02 || tmin >= best) continue;
+
+      const ty1 = (flat[k + 2] - oy) * invDy;
+      const ty2 = (flat[k + 3] - oy) * invDy;
+      const tymin = ty1 < ty2 ? ty1 : ty2;
+      const tymax = ty1 > ty2 ? ty1 : ty2;
+      if (tmin > tymax || tymin > tmax) continue;
+      if (tymin > tmin) tmin = tymin;
+      if (tymax < tmax) tmax = tymax;
+      if (tmax <= 0.02 || tmin >= best) continue;
+
+      const tz1 = (flat[k + 4] - oz) * invDz;
+      const tz2 = (flat[k + 5] - oz) * invDz;
+      const tzmin = tz1 < tz2 ? tz1 : tz2;
+      const tzmax = tz1 > tz2 ? tz1 : tz2;
+      if (tmin > tzmax || tzmin > tmax) continue;
+      if (tzmin > tmin) tmin = tzmin;
+      if (tzmax < tmax) tmax = tzmax;
+
+      if (tmax > 0.02 && tmin < best) {
+        best = tmin > 0.02 ? tmin : 0.05;
+      }
+    }
+    return best;
+  }
+
+  setWardenLight(pos, intensity = 0) {
+    if (!this.wardenVirtualLight) return;
+    if (pos && intensity > 0.05) {
+      this.wardenVirtualLight.position.set(pos.x, pos.y + 1.85, pos.z);
+      this.wardenVirtualLight.intensity = intensity;
+    } else {
+      this.wardenVirtualLight.intensity = 0;
+    }
+  }
+
+  update(dt, time, audio, playerPos, drawDist = 62) {
+    const maxHouseDistSq = drawDist * drawDist * 0.72;
+    for (let i = 0; i < this.houseLights.length; i++) {
+      const hl = this.houseLights[i];
+      const dx = hl.light.position.x - playerPos.x;
+      const dz = hl.light.position.z - playerPos.z;
+      if (dx * dx + dz * dz > maxHouseDistSq) {
+        hl.light.intensity = 0;
+        if (hl.bulbMesh) hl.bulbMesh.visible = false;
+        if (hl.glowSprite) hl.glowSprite.visible = false;
+        continue;
+      }
+      let factor = 1.0;
+      if (hl.type === 'clinic') {
+        const n = Math.sin(time * 30 + hl.phase) * Math.sin(time * 7.8 + hl.phase);
+        factor = n < -0.52 ? 0.08 : 0.82 + 0.18 * Math.sin(time * 48);
+      } else if (hl.type === 'warm') {
+        const s = Math.sin(time * 10 + hl.phase) + Math.sin(time * 24 + hl.phase) * 0.5;
+        factor = s < -1.0 ? 0.2 : 0.85 + s * 0.1;
+      } else if (hl.type === 'red') {
+        factor = 0.5 + 0.5 * Math.sin(time * 3.4 + hl.phase);
+      } else if (hl.type === 'candle') {
+        factor = 0.75 + 0.25 * Math.sin(time * 12 + hl.phase) * Math.cos(time * 6.5);
+      }
+      hl.light.intensity = hl.baseIntensity * factor;
+      if (hl.bulbMesh) hl.bulbMesh.visible = factor > 0.18;
+      if (hl.glowSprite) hl.glowSprite.visible = factor > 0.18;
+    }
+
+    this.sparkTimer -= dt;
+    if (this.sparkTimer <= 0) {
+      this.sparkTimer = 2.8 + Math.random() * 5.5;
+      this.sparkLight.intensity = 8.5;
+    } else if (this.sparkLight.intensity > 0) {
+      this.sparkLight.intensity = Math.max(0, this.sparkLight.intensity - dt * 42);
+    }
+
+    const blink = Math.sin(time * 2.6) > 0.45;
+    this.beaconLight.intensity = blink ? 8.5 : 0.3;
+    this.beaconBulb.visible = blink;
+
+    // Assign the 3 closest active virtual lights to our fixed 3-slot PointLight pool (ZERO shader recompiles!)
+    const pool = this.dynamicLightPool;
+    if (pool && pool.length > 0) {
+      let b0 = null, d0 = 1e9, b1 = null, d1 = 1e9, b2 = null, d2 = 1e9;
+      const px = playerPos.x, pz = playerPos.z;
+      const vls = this.virtualLights;
+      for (let i = 0; i < vls.length; i++) {
+        const vl = vls[i];
+        if (vl.intensity <= 0.05) continue;
+        const dx = vl.position.x - px;
+        const dz = vl.position.z - pz;
+        const dSq = dx * dx + dz * dz;
+        const range = (vl.distance || 12) + 18;
+        if (dSq > range * range) continue;
+        if (dSq < d0) {
+          b2 = b1; d2 = d1; b1 = b0; d1 = d0; b0 = vl; d0 = dSq;
+        } else if (dSq < d1) {
+          b2 = b1; d2 = d1; b1 = vl; d1 = dSq;
+        } else if (dSq < d2) {
+          b2 = vl; d2 = dSq;
+        }
+      }
+      const chosen = [b0, b1, b2];
+      for (let i = 0; i < pool.length; i++) {
+        const pl = pool[i];
+        const vl = chosen[i];
+        if (vl) {
+          pl.position.copy(vl.position);
+          pl.color.copy(vl.color);
+          pl.intensity = vl.intensity;
+          pl.distance = vl.distance;
+          pl.decay = vl.decay;
+        } else {
+          pl.intensity = 0;
+        }
+      }
+    }
+
+    this.lightningTimer -= dt;
+    if (this.lightningTimer <= 0) {
+      this.lightningTimer = 24 + Math.random() * 26;
+      this.lightningFlash = 1.0;
+      if (audio) setTimeout(() => audio.playThunder(), 650 + Math.random() * 700);
+    }
+    if (this.lightningFlash > 0) {
+      this.lightningFlash = Math.max(0, this.lightningFlash - dt * 4.2);
+      const jitter = Math.random() > 0.35 ? this.lightningFlash : this.lightningFlash * 0.3;
+      this.lightningLight.intensity = jitter * 1.9;
+    } else {
+      this.lightningLight.intensity = 0;
+    }
+
+    // Animate opening NMRiH Objective Locked Gates (swing / roll-up shutter / blast door slide / C4 breach!)
+    if (this.nmoGates) {
+      for (const g of Object.values(this.nmoGates)) {
+        if (!g.opened || g.openAnim >= 1) continue;
+        g.openAnim = Math.min(1, g.openAnim + dt * (g.openStyle === 'breach' ? 3.2 : 1.15));
+        const ease = 1 - Math.pow(1 - g.openAnim, 3);
+        if (g.openStyle === 'swing') {
+          g.leafPivot.rotation.y = -ease * 1.62;
+        } else if (g.openStyle === 'slide_up') {
+          g.leafPivot.position.y = ease * 3.85;
+        } else if (g.openStyle === 'slide_side') {
+          g.leafPivot.position.x = ease * 7.8;
+        } else if (g.openStyle === 'breach') {
+          g.leafPivot.position.y = -ease * 2.6;
+          g.leafPivot.rotation.x = -ease * 1.2;
+          if (g.openAnim >= 0.96) g.leafPivot.visible = false;
+        }
+      }
+    }
+
+    const maxPkDistSq = (drawDist + 4) * (drawDist + 4);
+    for (let i = 0; i < this.pickups.length; i++) {
+      const p = this.pickups[i];
+      if (!p.active || p.collected) continue;
+      const dx = p.pos.x - playerPos.x;
+      const dz = p.pos.z - playerPos.z;
+      const vis = (dx * dx + dz * dz) <= maxPkDistSq;
+      if (p.mesh.visible !== vis) p.mesh.visible = vis;
+      if (vis && (p.kind === 'fuse' || p.kind === 'dogtag' || p.kind === 'relic' || p.kind === 'nmo_tool_1' || p.kind === 'nmo_part' || p.kind === 'nmo_tool_2')) {
+        p.mesh.rotation.y = time * 1.4;
+      }
+    }
+
+    if (this.rainLines && this.rainLines.visible) {
+      const indoors = Boolean(this.getHouseAt(playerPos.x, playerPos.z));
+      this.rainLines.position.set(playerPos.x, 0, playerPos.z);
+      if (!indoors) {
+        const arr = this.rainGeo.attributes.position.array;
+        const drop = dt * 18;
+        for (let i = 0; i < arr.length; i += 6) {
+          arr[i + 1] -= drop;
+          arr[i + 4] -= drop;
+          if (arr[i + 4] < 0) {
+            const ny = 10 + Math.random() * 3.5;
+            arr[i + 1] = ny;
+            arr[i + 4] = ny - 0.45;
+          }
+        }
+        this.rainGeo.attributes.position.needsUpdate = true;
+      }
+      this.rainLines.material.opacity = indoors ? 0 : 0.15;
+    }
+  }
+}
