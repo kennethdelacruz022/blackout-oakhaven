@@ -1,4 +1,4 @@
-const CACHE_NAME = 'blackout-oakhaven-v3.5.3';
+const CACHE_NAME = 'blackout-oakhaven-v3.6.0';
 const CORE_ASSETS = [
   './',
   './index.html',

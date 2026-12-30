@@ -414,6 +414,7 @@ class BlackoutGame {
               mapId: this.selectedMapId,
               difficulty: this.selectedDifficultyId,
               missionId: this.mission.id,
+              seed: this.matchSeed,
               m: this.mission
             });
             this._broadcastMissionState();
@@ -1821,6 +1822,7 @@ class BlackoutGame {
           mapId: this.selectedMapId,
           difficulty: this.selectedDifficultyId,
           missionId: this.mission.id,
+          seed: this.matchSeed,
           m: this.mission
         });
         this._broadcastMissionState();
@@ -1843,7 +1845,7 @@ class BlackoutGame {
       }
       this._refreshMenuUI();
       if (msg.inGame && this.state === 'menu') {
-        this._startMission(true);
+        this._startMission(true, msg.seed);
       }
       return;
     }
@@ -1852,7 +1854,10 @@ class BlackoutGame {
       if (msg.difficulty && msg.difficulty !== this.selectedDifficultyId) this._setDifficulty(msg.difficulty, false, true);
       if (msg.missionId) this.selectedMissionId = msg.missionId;
       if (this.state !== 'playing') {
-        this._startMission(true);
+        this._startMission(true, msg.seed);
+      } else if (msg.seed != null && msg.seed !== this.matchSeed) {
+        this.matchSeed = msg.seed >>> 0;
+        this.world.configureForMission(this.selectedMissionId, this.matchSeed);
       }
       if (msg.m) {
         Object.assign(this.mission, msg.m);
@@ -3764,11 +3769,16 @@ class BlackoutGame {
   // =========================================================================
   // 8-MISSION ENGINE & SOLID PLAYER COLLISION
   // =========================================================================
-  _startMission(fromHost = false) {
+  _startMission(fromHost = false, netSeed = null) {
     if (!fromHost && this._isGuestInOnlineRoom()) return;
     this.state = 'playing';
     this._showScreen('playing');
     this._resetFloatingJoystick();
+
+    // Generate fresh deterministic seed each match so objectives NEVER spawn on the same fixed path!
+    this.matchSeed = (netSeed != null && Number.isFinite(netSeed))
+      ? (netSeed >>> 0)
+      : (((Date.now() ^ Math.floor(Math.random() * 0x7fffffff) ^ ((this.matchSeed || 0) * 1664525 + 1013904223)) >>> 0) || 1337);
 
     // Give each online player a unique non-overlapping spawn spot!
     const allIds = [this.net.playerId, ...this.net.peers.keys()].sort();
@@ -3825,7 +3835,7 @@ class BlackoutGame {
 
     this.weapons.resetInventory();
     this._updateBagHud();
-    this.world.configureForMission(this.selectedMissionId);
+    this.world.configureForMission(this.selectedMissionId, this.matchSeed);
     this.world.setPowerRestored(false);
     if (isNmo && typeof this.world.resetNmoGates === 'function') {
       this.world.resetNmoGates();
@@ -3927,6 +3937,7 @@ class BlackoutGame {
           mapId: this.selectedMapId,
           difficulty: this.selectedDifficultyId,
           missionId: this.mission.id,
+          seed: this.matchSeed,
           m: this.mission
         });
       }
@@ -4377,33 +4388,44 @@ class BlackoutGame {
     const cfg = NMO_OBJECTIVES[m.nmo.mapId || this.selectedMapId];
     if (!cfg) return null;
     const st = m.nmo;
+    const pickNearest = (pred) => {
+      let best = null, bestD = Infinity;
+      const px = this.player ? this.player.pos.x : 0;
+      const pz = this.player ? this.player.pos.z : 0;
+      for (const p of this.world.pickups) {
+        if (!pred(p) || p.collected) continue;
+        const d = Math.hypot(p.pos.x - px, p.pos.z - pz);
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      return best;
+    };
     if (!st.hasTool1) {
-      const pk = this.world.pickups.find((p) => p.id === cfg.tool1Id && !p.collected);
-      if (pk) return { pos: pk.pos, label: cfg.tool1Name };
+      const pk = pickNearest((p) => p.id === cfg.tool1Id);
+      if (pk) return { pos: pk.pos, label: cfg.tool1Name, houseName: pk.houseName, wingLabel: pk.wingLabel };
     }
     if (!st.gates[0]) {
       const inter = this.world.interactables.find((x) => x.id === cfg.gate1Id);
       if (inter) return { pos: inter.pos, label: cfg.gate1Name };
     }
     if (st.parts < cfg.partsNeeded) {
-      const pk = this.world.pickups.find((p) => p.kind === 'nmo_part' && !p.collected);
-      if (pk) return { pos: pk.pos, label: `${cfg.partName} (${st.parts}/${cfg.partsNeeded})` };
+      const pk = pickNearest((p) => p.kind === 'nmo_part');
+      if (pk) return { pos: pk.pos, label: `${cfg.partName} (${st.parts}/${cfg.partsNeeded})`, houseName: pk.houseName, wingLabel: pk.wingLabel };
     }
     if (!st.powerOn || !st.gates[1]) {
       const inter = this.world.interactables.find((x) => x.id === cfg.genId);
       if (inter) return { pos: inter.pos, label: cfg.genName };
     }
     if (!st.hasTool2) {
-      const pk = this.world.pickups.find((p) => p.id === cfg.tool2Id && !p.collected);
-      if (pk) return { pos: pk.pos, label: cfg.tool2Name };
+      const pk = pickNearest((p) => p.id === cfg.tool2Id);
+      if (pk) return { pos: pk.pos, label: cfg.tool2Name, houseName: pk.houseName, wingLabel: pk.wingLabel };
     }
     if (!st.gates[2]) {
       const inter = this.world.interactables.find((x) => x.id === cfg.gate3Id);
       if (inter) return { pos: inter.pos, label: cfg.gate3Name };
     }
     if ((st.breachParts || 0) < (cfg.breachPartsNeeded || 2)) {
-      const pk = this.world.pickups.find((p) => p.kind === 'nmo_breach' && !p.collected);
-      if (pk) return { pos: pk.pos, label: `${cfg.breachPartName} (${st.breachParts || 0}/${cfg.breachPartsNeeded || 2})` };
+      const pk = pickNearest((p) => p.kind === 'nmo_breach');
+      if (pk) return { pos: pk.pos, label: `${cfg.breachPartName} (${st.breachParts || 0}/${cfg.breachPartsNeeded || 2})`, houseName: pk.houseName, wingLabel: pk.wingLabel };
     }
     if (!st.gates[3]) {
       const inter = this.world.interactables.find((x) => x.id === cfg.gate4Id);
@@ -4818,27 +4840,28 @@ class BlackoutGame {
           dirHint = ` • ${arrow} ${dist}m`;
         }
         const needBreach = cfg.breachPartsNeeded || 2;
+        const dynLoc = tgt && tgt.houseName ? `${tgt.houseName}${tgt.wingLabel ? ` (${tgt.wingLabel})` : ''}` : null;
         if (!st.hasTool1) {
           titleEl.textContent = `OBJ 1/7: FIND ${cfg.tool1Name}`;
-          subEl.textContent = `${cfg.tool1Hint}${dirHint}`;
+          subEl.textContent = `${dynLoc ? `Search ${dynLoc}` : cfg.tool1Hint}${dirHint}`;
         } else if (!st.gates[0]) {
           titleEl.textContent = `OBJ 1/7: ${cfg.gate1Action}`;
           subEl.textContent = `Head North to ${cfg.gate1Name}${dirHint}`;
         } else if (st.parts < cfg.partsNeeded) {
           titleEl.textContent = `OBJ 2/7: FIND ${cfg.partName}S (${st.parts}/${cfg.partsNeeded})`;
-          subEl.textContent = `Search dark Sector 2 rooms to fuel ${cfg.genName}${dirHint}`;
+          subEl.textContent = `${dynLoc ? `Search ${dynLoc}` : `Search Sector 2 wings to fuel ${cfg.genName}`}${dirHint}`;
         } else if (!st.powerOn) {
           titleEl.textContent = `OBJ 3/7: ACTIVATE ${cfg.genName}`;
           subEl.textContent = `Restore power to unlock ${cfg.gate2Name}${dirHint}`;
         } else if (!st.hasTool2) {
           titleEl.textContent = `OBJ 4/7: FIND ${cfg.tool2Name}`;
-          subEl.textContent = `${cfg.tool2Hint}${dirHint}`;
+          subEl.textContent = `${dynLoc ? `Search ${dynLoc}` : cfg.tool2Hint}${dirHint}`;
         } else if (!st.gates[2]) {
           titleEl.textContent = `OBJ 4/7: ${cfg.gate3Action}`;
           subEl.textContent = `Breach ${cfg.gate3Name} into Sector 4${dirHint}`;
         } else if ((st.breachParts || 0) < needBreach) {
           titleEl.textContent = `OBJ 5/7: FIND ${cfg.breachPartName}S (${st.breachParts || 0}/${needBreach})`;
-          subEl.textContent = `Scavenge deep Sector 4 buildings to breach ${cfg.gate4Name}${dirHint}`;
+          subEl.textContent = `${dynLoc ? `Search ${dynLoc}` : `Scavenge Sector 4 wings to breach ${cfg.gate4Name}`}${dirHint}`;
         } else if (!st.gates[3]) {
           titleEl.textContent = `OBJ 6/7: ${cfg.gate4Action}`;
           subEl.textContent = `Breach ${cfg.gate4Name} to enter Extraction Plaza${dirHint}`;

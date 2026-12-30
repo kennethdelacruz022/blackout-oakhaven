@@ -241,7 +241,14 @@ export class BlackoutVillage {
       pkRelic: new THREE.MeshStandardMaterial({ color: 0x451212, emissive: 0xb81812, emissiveIntensity: 0.95, roughness: 0.85 }),
       pkBlackbox: new THREE.MeshStandardMaterial({ color: 0xc84a14, emissive: 0x802a08, emissiveIntensity: 0.7, roughness: 0.55, metalness: 0.4 }),
       // Gruesome matte dried blood & drag smears for horror atmosphere (zero plastic shine!)
-      bloodDecal: new THREE.MeshStandardMaterial({ color: 0x3a0707, roughness: 0.78, metalness: 0.06, envMapIntensity: 0.08 })
+      bloodDecal: new THREE.MeshStandardMaterial({ color: 0x3a0707, roughness: 0.78, metalness: 0.06, envMapIntensity: 0.08 }),
+      // Shared horror interior furniture materials (merged cleanly by static batcher -> near-0 draw call cost!)
+      mattress: new THREE.MeshStandardMaterial({ map: t.fabric.map, normalMap: t.fabric.normalMap, color: 0x7b7361, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.04 }),
+      bodyBag: new THREE.MeshStandardMaterial({ map: t.fabric.map, color: 0x161c1a, roughness: 0.42, metalness: 0.14, envMapIntensity: 0.24 }),
+      cardboard: new THREE.MeshStandardMaterial({ map: t.woodExt.map, color: 0x6b533b, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.04 }),
+      candleWax: new THREE.MeshStandardMaterial({ color: 0xc2b698, roughness: 0.85, metalness: 0.0 }),
+      candleFlame: new THREE.MeshBasicMaterial({ color: 0xff9a2e }),
+      paperDebris: new THREE.MeshStandardMaterial({ color: 0x9b9282, roughness: 0.95, metalness: 0.0 })
     };
     this._haloMats = {};
     this._haloGeo = new THREE.RingGeometry(0.22, 0.3, 12);
@@ -641,31 +648,33 @@ export class BlackoutVillage {
     this.root.add(drum);
     this.colliders.push({ minX: drumX - 0.38, maxX: drumX + 0.38, minZ: drumZ - 0.38, maxZ: drumZ + 0.38, maxY: 1.15 });
 
-    // Gruesome dried blood pool, body drag smear & hanging rusted chains inside dark rooms (batched -> 0 extra draw calls!)
-    const hash = Math.abs(Math.round(x * 7 + z * 13));
-    if (hash % 3 !== 0) {
-      const bOffX = (doorSide === 'E' ? 1 : doorSide === 'W' ? -1 : ((hash % 2) ? 1 : -1)) * (w * 0.16);
-      const bOffZ = (doorSide === 'S' ? 1 : doorSide === 'N' ? -1 : ((hash % 2) ? -1 : 1)) * (d * 0.18);
-      const pool = new THREE.Mesh(new THREE.CircleGeometry(0.55 + (hash % 3) * 0.16, 10), this.mats.bloodDecal);
-      pool.rotation.x = -Math.PI / 2;
-      pool.position.set(x + bOffX, 0.174, z + bOffZ);
-      this.root.add(pool);
-      const streak = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 1.65), this.mats.bloodDecal);
-      streak.rotation.x = -Math.PI / 2;
-      streak.rotation.z = (hash % 5) * 0.62;
-      streak.position.set(x + bOffX * 0.65, 0.175, z + bOffZ * 0.65);
-      this.root.add(streak);
-    }
-    if (lightType === 'none' && hash % 2 === 0) {
-      for (const cx of [-w * 0.22, w * 0.22]) {
-        const chainLen = Math.max(0.7, h - 2.38);
-        const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, chainLen, 5), this.mats.rust);
-        chain.position.set(x + cx, h - chainLen * 0.5 - 0.12, z + (cx > 0 ? d * 0.18 : -d * 0.18));
-        this.root.add(chain);
-      }
+    // Exact doorway navigation waypoints so zombies & props NEVER block any entrance!
+    let doorPos, doorInPos, doorOutPos;
+    if (doorSide === 'N') {
+      doorPos = new THREE.Vector3(x, 0, z - d / 2);
+      doorInPos = new THREE.Vector3(x, 0, z - d / 2 + 1.65);
+      doorOutPos = new THREE.Vector3(x, 0, z - d / 2 - 2.2);
+    } else if (doorSide === 'S') {
+      doorPos = new THREE.Vector3(x, 0, z + d / 2);
+      doorInPos = new THREE.Vector3(x, 0, z + d / 2 - 1.65);
+      doorOutPos = new THREE.Vector3(x, 0, z + d / 2 + 2.2);
+    } else if (doorSide === 'E') {
+      doorPos = new THREE.Vector3(x + w / 2, 0, z);
+      doorInPos = new THREE.Vector3(x + w / 2 - 1.65, 0, z);
+      doorOutPos = new THREE.Vector3(x + w / 2 + 2.2, 0, z);
+    } else {
+      doorPos = new THREE.Vector3(x - w / 2, 0, z);
+      doorInPos = new THREE.Vector3(x - w / 2 + 1.65, 0, z);
+      doorOutPos = new THREE.Vector3(x - w / 2 - 2.2, 0, z);
     }
 
-    // Eerie flickering lights ONLY in 3 key houses (most houses are 100% PITCH-BLACK!)
+    // Rich, creepy survival-horror interior props, furniture, clutter, blood trails & hanging chains!
+    this._furnishHouseHorrorInterior({
+      id, name, x, z, w, d, h, doorSide, lightType, graffiti,
+      tableX, tableZ, drumX, drumZ, doorPos, doorInPos
+    });
+
+    // Eerie flickering lights ONLY in key houses (most houses are 100% PITCH-BLACK!)
     if (lightType !== 'none') {
       const colorMap = { warm: 0xffa042, clinic: 0x6ee8b5, red: 0xff2418, candle: 0xff8830 };
       const intensityMap = { warm: 5.8, clinic: 6.8, red: 5.0, candle: 4.5 };
@@ -690,26 +699,6 @@ export class BlackoutVillage {
       });
     }
 
-    // Exact doorway navigation waypoints so zombies cleanly exit & enter every building!
-    let doorPos, doorInPos, doorOutPos;
-    if (doorSide === 'N') {
-      doorPos = new THREE.Vector3(x, 0, z - d / 2);
-      doorInPos = new THREE.Vector3(x, 0, z - d / 2 + 1.65);
-      doorOutPos = new THREE.Vector3(x, 0, z - d / 2 - 2.2);
-    } else if (doorSide === 'S') {
-      doorPos = new THREE.Vector3(x, 0, z + d / 2);
-      doorInPos = new THREE.Vector3(x, 0, z + d / 2 - 1.65);
-      doorOutPos = new THREE.Vector3(x, 0, z + d / 2 + 2.2);
-    } else if (doorSide === 'E') {
-      doorPos = new THREE.Vector3(x + w / 2, 0, z);
-      doorInPos = new THREE.Vector3(x + w / 2 - 1.65, 0, z);
-      doorOutPos = new THREE.Vector3(x + w / 2 + 2.2, 0, z);
-    } else {
-      doorPos = new THREE.Vector3(x - w / 2, 0, z);
-      doorInPos = new THREE.Vector3(x - w / 2 + 1.65, 0, z);
-      doorOutPos = new THREE.Vector3(x - w / 2 - 2.2, 0, z);
-    }
-
     this.houses.push({
       id, name, doorSide, hasLight: lightType !== 'none', lightType, x, z, w, d,
       minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2,
@@ -717,6 +706,285 @@ export class BlackoutVillage {
       centerPos: new THREE.Vector3(x, 0.22, z),
       doorPos, doorInPos, doorOutPos
     });
+  }
+
+  // =========================================================================
+  // SCARY, OBJECT-FILLED HOUSE INTERIORS (Theme-Matched Props + Gore + Clutter)
+  // Every solid prop strictly avoids doorPos/doorInPos so ZERO doorways block!
+  // =========================================================================
+  _furnishHouseHorrorInterior({ id, name, x, z, w, d, h, doorSide, lightType, graffiti, tableX, tableZ, drumX, drumZ, doorPos, doorInPos }) {
+    const hash = Math.abs(Math.round(x * 13 + z * 29 + (id ? id.charCodeAt(0) * 17 : 7)));
+    const nm = String(name || '').toUpperCase();
+    const isMedical = this.mapId === 'hospital' || this.mapId === 'asylum' || this.mapId === 'nmo_asylum' ||
+      /WARD|MORGUE|CLINIC|PHARM|AUTOPSY|SHOCK|CELL|TRIAGE|LAB|MEDICAL|LOBOTOMY|HYDRO|ISOLATION|DISPENSARY|SEDATIVE/.test(nm);
+    const isCrypt = this.mapId === 'catacombs' ||
+      /CRYPT|TOMB|CHAPEL|ABBEY|CATHEDRAL|FUNERAL|OSSUARY|SEPULCHER|SHRINE|COFFIN|MORTUARY|RELIQUARY/.test(nm);
+    const isIndustrial = this.mapId === 'industrial' || this.mapId === 'bunker' || this.mapId === 'nmo_subway' || this.mapId === 'nmo_canals' || this.mapId === 'nmo_shelter' ||
+      /GARAGE|WAREHOUSE|VAULT|PUMP|BOILER|TURBINE|TUNNEL|BUNKER|DEPOT|SHED|CONTROL|LOCK|MILL|STATION|SILO|SUBWAY|SEWER|SLUICE|BARGE|GENERATOR/.test(nm);
+
+    const floorY = 0.17;
+    const isSafe = (px, pz, rad = 0.65) => {
+      if (px - rad < x - w / 2 + 0.42 || px + rad > x + w / 2 - 0.42) return false;
+      if (pz - rad < z - d / 2 + 0.42 || pz + rad > z + d / 2 - 0.42) return false;
+      if (Math.hypot(px - doorPos.x, pz - doorPos.z) < 2.35 + rad) return false;
+      if (Math.hypot(px - doorInPos.x, pz - doorInPos.z) < 1.85 + rad) return false;
+      if (Math.hypot(px - tableX, pz - tableZ) < 1.25 + rad) return false;
+      if (Math.hypot(px - drumX, pz - drumZ) < 0.85 + rad) return false;
+      return true;
+    };
+
+    // 1. Knocked-Over / Tilted Wooden Chair beside the table (violent struggle storytelling!)
+    const chX = tableX + (tableX > x ? -0.95 : 0.95);
+    const chZ = tableZ + (tableZ > z ? -0.78 : 0.78);
+    if (Math.hypot(chX - doorInPos.x, chZ - doorInPos.z) > 1.55) {
+      const chair = new THREE.Group();
+      chair.position.set(chX, floorY + 0.24, chZ);
+      chair.rotation.set(0.0, (hash % 7) * 0.85, (hash % 2 === 0 ? 1.28 : -1.22)); // knocked sideways on floor!
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.055, 0.46), this.mats.darkWood);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.055), this.mats.darkWood);
+      back.position.set(0, 0.26, -0.21);
+      chair.add(seat, back);
+      for (const [lx, lz] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.44, 0.045), this.mats.darkWood);
+        leg.position.set(lx, -0.22, lz);
+        chair.add(leg);
+      }
+      this.root.add(chair);
+    }
+
+    // 2. Tall Multi-Tier Steel / Wooden Shelving Rack flush against a side wall + crooked supply tins & boxes!
+    const shelfAlongZ = (doorSide === 'N' || doorSide === 'S');
+    const shelfX = shelfAlongZ
+      ? (x + (tableX > x ? -w / 2 + 0.58 : w / 2 - 0.58))
+      : (x + (doorSide === 'E' ? -w * 0.16 : w * 0.16));
+    const shelfZ = shelfAlongZ
+      ? (z + (doorSide === 'N' ? d * 0.18 : -d * 0.18))
+      : (z + (tableZ > z ? -d / 2 + 0.58 : d / 2 - 0.58));
+    if (isSafe(shelfX, shelfZ, 0.55)) {
+      const shGrp = new THREE.Group();
+      shGrp.position.set(shelfX, floorY, shelfZ);
+      if (shelfAlongZ) shGrp.rotation.y = Math.PI / 2;
+      const frameMat = isIndustrial || isMedical ? this.mats.metalDark : this.mats.darkWood;
+      for (const [px, pz] of [[-0.86, -0.22], [0.86, -0.22], [-0.86, 0.22], [0.86, 0.22]]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.88, 0.055), frameMat);
+        post.position.set(px, 0.94, pz);
+        shGrp.add(post);
+      }
+      for (const sy of [0.22, 0.72, 1.24, 1.76]) {
+        const board = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.045, 0.48), frameMat);
+        board.position.y = sy;
+        shGrp.add(board);
+      }
+      // Cluttered crooked cardboard boxes, rusted tins & medical jars on the shelves!
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.30, 0.34), this.mats.cardboard);
+      b1.position.set(-0.48, 0.90, 0); b1.rotation.y = 0.18;
+      const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.32), this.mats.cardboard);
+      b2.position.set(0.42, 1.40, 0.02); b2.rotation.y = -0.25;
+      const tin1 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 7), this.mats.rust);
+      tin1.position.set(0.08, 0.85, -0.04);
+      const tin2 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.20, 7), isMedical ? this.mats.pkMed : this.mats.containerOlive);
+      tin2.position.set(-0.18, 1.36, 0.05);
+      shGrp.add(b1, b2, tin1, tin2);
+      this.root.add(shGrp);
+      const sxHalf = shelfAlongZ ? 0.30 : 0.94;
+      const szHalf = shelfAlongZ ? 0.94 : 0.30;
+      this.colliders.push({ minX: shelfX - sxHalf, maxX: shelfX + sxHalf, minZ: shelfZ - szHalf, maxZ: shelfZ + szHalf, minY: floorY, maxY: floorY + 1.88 });
+    }
+
+    // 3. Theme-Matched Creepy Horror Centerpiece in the Back Room (Gurney + Body Bag / Open Coffin / Iron Bed / Steel Workbench!)
+    const backSignX = doorSide === 'E' ? -1 : doorSide === 'W' ? 1 : (tableX > x ? -1 : 1);
+    const backSignZ = doorSide === 'S' ? -1 : doorSide === 'N' ? 1 : (tableZ > z ? -1 : 1);
+    const centerCands = [
+      [x + backSignX * (w * 0.24), z + backSignZ * (d * 0.16)],
+      [x + backSignX * (w * 0.22), z - backSignZ * (d * 0.22)],
+      [x + backSignX * (w * 0.14), z + backSignZ * (d * 0.26)],
+      [x - backSignX * (w * 0.22), z + backSignZ * (d * 0.24)]
+    ];
+    let propX = null, propZ = null;
+    for (const [cx, cz] of centerCands) {
+      if (isSafe(cx, cz, 0.58)) { propX = cx; propZ = cz; break; }
+    }
+    if (propX !== null) {
+      if (isMedical) {
+        // Bloody Hospital Gurney + Dark Vinyl Forensic Body Bag + Tall Steel IV Drip Stand!
+        const gGrp = new THREE.Group();
+        gGrp.position.set(propX, floorY, propZ);
+        gGrp.rotation.y = (doorSide === 'E' || doorSide === 'W') ? Math.PI / 2 : 0;
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.10, 0.78), this.mats.metalDark);
+        deck.position.y = 0.74;
+        const sheet = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.12, 0.72), this.mats.mattress);
+        sheet.position.y = 0.84;
+        // Dark eerie forensic body bag resting on the gurney!
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.26, 0.50), this.mats.bodyBag);
+        torso.position.set(-0.08, 1.00, 0);
+        const headBump = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 7), this.mats.bodyBag);
+        headBump.scale.set(1.15, 0.85, 0.95);
+        headBump.position.set(0.68, 1.00, 0);
+        const bloodStain = new THREE.Mesh(new THREE.CircleGeometry(0.32, 8), this.mats.bloodDecal);
+        bloodStain.rotation.x = -Math.PI / 2;
+        bloodStain.position.set(0.12, 0.91, 0.08);
+        gGrp.add(deck, sheet, torso, headBump, bloodStain);
+        for (const [lx, lz] of [[-0.84, -0.32], [0.84, -0.32], [-0.84, 0.32], [0.84, 0.32]]) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.74, 6), this.mats.metalDark);
+          leg.position.set(lx, 0.37, lz);
+          gGrp.add(leg);
+        }
+        // IV Drip Pole right next to gurney
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.85, 6), this.mats.metalDark);
+        pole.position.set(0.95, 0.92, -0.45);
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.06), this.mats.pkMed);
+        bag.position.set(0.95, 1.66, -0.45);
+        gGrp.add(pole, bag);
+        this.root.add(gGrp);
+        const rot90 = (doorSide === 'E' || doorSide === 'W');
+        const hx = rot90 ? 0.44 : 1.02;
+        const hz = rot90 ? 1.02 : 0.44;
+        this.colliders.push({ minX: propX - hx, maxX: propX + hx, minZ: propZ - hz, maxZ: propZ + hz, minY: floorY, maxY: floorY + 1.02 });
+      } else if (isCrypt) {
+        // Open Wooden Coffin with Crooked Half-Slid Lid + Glowing Flickering Wax Altar Candles!
+        const cGrp = new THREE.Group();
+        cGrp.position.set(propX, floorY, propZ);
+        cGrp.rotation.y = (doorSide === 'E' || doorSide === 'W') ? Math.PI / 2 : 0;
+        const base = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.46, 0.76), this.mats.darkWood);
+        base.position.y = 0.23;
+        const hollow = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.06, 0.58), this.mats.bodyBag);
+        hollow.position.y = 0.465;
+        // Crooked wooden coffin lid pushed half-open as if something crawled out!
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.08, 0.74), this.mats.woodExt);
+        lid.position.set(0.24, 0.52, 0.26);
+        lid.rotation.y = 0.28;
+        cGrp.add(base, hollow, lid);
+        // Cluster of melted wax candles with eerie orange flames
+        for (const [cx, cz, ch] of [[-0.85, -0.52, 0.28], [-0.72, -0.58, 0.20], [-0.62, -0.48, 0.24]]) {
+          const wax = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, ch, 6), this.mats.candleWax);
+          wax.position.set(cx, ch * 0.5, cz);
+          const fl = new THREE.Mesh(new THREE.SphereGeometry(0.024, 5, 5), this.mats.candleFlame);
+          fl.position.set(cx, ch + 0.025, cz);
+          cGrp.add(wax, fl);
+        }
+        this.root.add(cGrp);
+        const rot90 = (doorSide === 'E' || doorSide === 'W');
+        const hx = rot90 ? 0.46 : 1.06;
+        const hz = rot90 ? 1.06 : 0.46;
+        this.colliders.push({ minX: propX - hx, maxX: propX + hx, minZ: propZ - hz, maxZ: propZ + hz, minY: floorY, maxY: floorY + 0.58 });
+      } else if (isIndustrial) {
+        // Heavy Steel Industrial Breaker Cabinet + Toolbench + Glowing Fault LED!
+        const iGrp = new THREE.Group();
+        iGrp.position.set(propX, floorY, propZ);
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.85, 0.58), this.mats.metalDark);
+        cab.position.set(-0.35, 0.925, 0);
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.04), this.mats.vehBarR);
+        led.position.set(-0.35, 1.56, 0.30);
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.78, 0.78), this.mats.darkWood);
+        crate.position.set(0.68, 0.39, 0.04);
+        iGrp.add(cab, led, crate);
+        this.root.add(iGrp);
+        this.colliders.push({ minX: propX - 0.96, maxX: propX + 1.12, minZ: propZ - 0.45, maxZ: propZ + 0.45, minY: floorY, maxY: floorY + 1.85 });
+      } else {
+        // Creepy Rusted Iron Bed Frame with Dirty Stained Mattress, Crooked Pillow & Blood Smear!
+        const bGrp = new THREE.Group();
+        bGrp.position.set(propX, floorY, propZ);
+        bGrp.rotation.y = (doorSide === 'E' || doorSide === 'W') ? Math.PI / 2 : 0;
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.14, 1.02), this.mats.rust);
+        frame.position.y = 0.36;
+        const mattr = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.22, 0.94), this.mats.mattress);
+        mattr.position.y = 0.54;
+        const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.62), this.mats.paperDebris);
+        pillow.position.set(-0.68, 0.70, 0.05); pillow.rotation.y = 0.22;
+        const headB = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.05, 1.04), this.mats.rust);
+        headB.position.set(-0.96, 0.525, 0);
+        const footB = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 1.04), this.mats.rust);
+        footB.position.set(0.96, 0.36, 0);
+        const stain = new THREE.Mesh(new THREE.CircleGeometry(0.30, 8), this.mats.bloodDecal);
+        stain.rotation.x = -Math.PI / 2; stain.position.set(0.08, 0.655, -0.05);
+        bGrp.add(frame, mattr, pillow, headB, footB, stain);
+        this.root.add(bGrp);
+        const rot90 = (doorSide === 'E' || doorSide === 'W');
+        const hx = rot90 ? 0.56 : 1.02;
+        const hz = rot90 ? 1.02 : 0.56;
+        this.colliders.push({ minX: propX - hx, maxX: propX + hx, minZ: propZ - hz, maxZ: propZ + hz, minY: floorY, maxY: floorY + 0.68 });
+      }
+    }
+
+    // 4. Stacked Weathered Cardboard Boxes & Jumpable Wooden Supply Crates in an Opposite Corner
+    const boxX = x - backSignX * (w * 0.30);
+    const boxZ = z + backSignZ * (d * 0.28);
+    if (isSafe(boxX, boxZ, 0.55)) {
+      const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.68, 0.76), this.mats.darkWood);
+      c1.position.set(boxX, floorY + 0.34, boxZ);
+      const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.54), this.mats.cardboard);
+      c2.position.set(boxX + 0.05, floorY + 0.90, boxZ - 0.04);
+      c2.rotation.y = 0.38;
+      this.root.add(c1, c2);
+      this.colliders.push({ minX: boxX - 0.40, maxX: boxX + 0.40, minZ: boxZ - 0.40, maxZ: boxZ + 0.40, minY: floorY, maxY: floorY + 0.72 });
+    }
+
+    // 5. Gruesome Blood Puddles, Doorway-to-Backroom Body Drag Trails & Scattered Torn Papers/Broken Planks!
+    const bOffX = (doorSide === 'E' ? 1 : doorSide === 'W' ? -1 : ((hash % 2) ? 1 : -1)) * (w * 0.14);
+    const bOffZ = (doorSide === 'S' ? 1 : doorSide === 'N' ? -1 : ((hash % 2) ? -1 : 1)) * (d * 0.16);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(0.58 + (hash % 3) * 0.18, 10), this.mats.bloodDecal);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(x + bOffX, floorY + 0.004, z + bOffZ);
+    this.root.add(pool);
+    const streak = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 2.2), this.mats.bloodDecal);
+    streak.rotation.x = -Math.PI / 2;
+    streak.rotation.z = (hash % 5) * 0.58;
+    streak.position.set(x + bOffX * 0.55, floorY + 0.005, z + bOffZ * 0.55);
+    this.root.add(streak);
+
+    // Scattered broken floorboard planks & torn pages (non-colliding atmosphere!)
+    for (let k = 0; k < 4; k++) {
+      const a = (hash + k * 2.17);
+      const px = x + Math.sin(a) * (w * 0.28);
+      const pz = z + Math.cos(a * 1.3) * (d * 0.26);
+      const isPlank = k < 2;
+      const deb = new THREE.Mesh(
+        isPlank ? new THREE.BoxGeometry(0.95, 0.028, 0.15) : new THREE.PlaneGeometry(0.24, 0.32),
+        isPlank ? this.mats.woodExt : this.mats.paperDebris
+      );
+      if (!isPlank) deb.rotation.x = -Math.PI / 2;
+      deb.rotation.z = isPlank ? 0 : a;
+      if (isPlank) deb.rotation.y = a;
+      deb.position.set(px, floorY + (isPlank ? 0.014 : 0.006), pz);
+      this.root.add(deb);
+    }
+
+    // 6. Hanging Rusted Chains, Ceiling Pipes & Eerie Overhead Hooks (y >= 2.48m — always clear above head!)
+    const chainCount = lightType === 'none' ? 3 : 2;
+    for (let c = 0; c < chainCount; c++) {
+      const cx = x + (c - 1) * (w * 0.22);
+      const cz = z + ((c % 2 === 0) ? d * 0.18 : -d * 0.18);
+      const chainLen = Math.max(0.65, Math.min(1.45, h - 2.55));
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, chainLen, 5), this.mats.rust);
+      chain.position.set(cx, h - chainLen * 0.5 - 0.12, cz);
+      const hook = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.035), this.mats.metalDark);
+      hook.position.set(cx + 0.03, h - chainLen - 0.14, cz);
+      this.root.add(chain, hook);
+    }
+
+    // 7. Creepy Bloody Scrawls on Interior Back Walls (for houses without custom mission graffiti!)
+    if (!graffiti && (hash % 2 === 0 || isMedical || isCrypt)) {
+      const scares = [
+        ['DON\'T LOOK', 'BEHIND YOU'],
+        ['IT LIVES', 'IN THE DARK'],
+        ['THEY HEAR', 'YOUR STEPS'],
+        ['LOCK THE', 'DOOR NOW'],
+        ['NO ONE', 'ESCAPED'],
+        ['HELP US', 'PLEASE'],
+        ['TURN OFF', 'THE LIGHT'],
+        ['NOT DEAD', 'STILL MOVES']
+      ];
+      const sc = scares[hash % scares.length];
+      if (doorSide === 'S') {
+        this._addWallGraffiti(sc[0], sc[1], x, 1.85, z - d / 2 + 0.20, 0);
+      } else if (doorSide === 'N') {
+        this._addWallGraffiti(sc[0], sc[1], x, 1.85, z + d / 2 - 0.20, Math.PI);
+      } else if (doorSide === 'E') {
+        this._addWallGraffiti(sc[0], sc[1], x - w / 2 + 0.20, 1.85, z, Math.PI / 2);
+      } else {
+        this._addWallGraffiti(sc[0], sc[1], x + w / 2 - 0.20, 1.85, z, -Math.PI / 2);
+      }
+    }
   }
 
   _buildNarrowHouses() {
@@ -4046,11 +4314,141 @@ export class BlackoutVillage {
     return p;
   }
 
-  configureForMission(missionId) {
+  _createSeededRng(seed) {
+    let a = (seed >>> 0) || 0x9e3779b9;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  _pickSafeHousePickupPos(house, rng, yOffset = 0.38) {
+    const hw = Math.max(1.2, house.w * 0.26);
+    const hd = Math.max(1.2, house.d * 0.24);
+    const cands = [
+      [house.x + hw, house.z + hd],
+      [house.x - hw, house.z + hd],
+      [house.x + hw, house.z - hd],
+      [house.x - hw, house.z - hd],
+      [house.x + hw * 0.7, house.z],
+      [house.x - hw * 0.7, house.z],
+      [house.x, house.z + hd * 0.7],
+      [house.x, house.z - hd * 0.7]
+    ];
+    for (let i = cands.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = cands[i]; cands[i] = cands[j]; cands[j] = tmp;
+    }
+    for (const [px, pz] of cands) {
+      if (px < house.minX + 0.72 || px > house.maxX - 0.72 || pz < house.minZ + 0.72 || pz > house.maxZ - 0.72) continue;
+      if (!this.isBlocked(px, pz, 0.34, 0.17)) {
+        return new THREE.Vector3(px, yOffset, pz);
+      }
+    }
+    // Guaranteed unobstructed fallback just inside doorway
+    return new THREE.Vector3(house.doorInPos.x, yOffset, house.doorInPos.z);
+  }
+
+  configureForMission(missionId, seed = null) {
     for (const p of this.pickups) {
       p.collected = false;
       p.active = !p.missionOnly || p.missionOnly === missionId;
       p.mesh.visible = p.active;
+    }
+
+    const useSeed = (seed != null && Number.isFinite(seed)) ? (seed >>> 0) : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
+    this.objectiveSeed = useSeed;
+    const rng = this._createSeededRng(useSeed);
+    const shuffle = (arr) => {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp;
+      }
+      return copy;
+    };
+
+    const byId = {};
+    for (const h of this.houses) byId[h.id] = h;
+    const movePickupToHouse = (pk, house, yOffset = 0.38) => {
+      if (!pk || !house) return;
+      const pos = this._pickSafeHousePickupPos(house, rng, yOffset);
+      pk.pos.copy(pos);
+      pk.mesh.position.copy(pos);
+      pk.houseName = house.name;
+      pk.wingLabel = house.x < -30 ? 'West Side Wing' : house.x > 30 ? 'East Side Wing' : (house.x < 0 ? 'West Side' : 'East Side');
+    };
+    const movePickupToSpot = (pk, spot) => {
+      if (!pk || !spot) return;
+      pk.pos.set(spot.x, spot.y, spot.z);
+      pk.mesh.position.copy(pk.pos);
+      pk.houseName = spot.name;
+      pk.wingLabel = spot.wing || 'Underground';
+    };
+
+    if (this.isNmoMap) {
+      // RANDOMIZE ALL 7 NMRiH OBJECTIVES + BACKPACKS ACROSS CENTER & BRANCHING EAST/WEST SIDE WINGS!
+      const s1 = shuffle(['s1_w1', 's1_e1', 's1_w2', 's1_e2', 's1_ow', 's1_oe'].map((id) => byId[id]).filter(Boolean));
+      const s2 = shuffle(['s2_w1', 's2_e1', 's2_w2', 's2_e2', 's2_ow', 's2_oe'].map((id) => byId[id]).filter(Boolean));
+      const s3 = shuffle(['s3_w1', 's3_e1', 's3_w2', 's3_e2', 's3_ow', 's3_oe'].map((id) => byId[id]).filter(Boolean));
+      const s4 = shuffle(['s4_w1', 's4_e1', 's4_w2', 's4_e2', 's4_w3', 's4_e3', 's4_ow', 's4_oe'].map((id) => byId[id]).filter(Boolean));
+      const s5 = shuffle(['s5_w1', 's5_e1', 's5_w2', 's5_e2', 's5_ow', 's5_oe'].map((id) => byId[id]).filter(Boolean));
+
+      const pkById = (id) => this.pickups.find((p) => p.id === id);
+      if (s1[0]) movePickupToHouse(pkById('nmo_tool_1'), s1[0], 0.36);
+      if (s1[1]) movePickupToHouse(pkById('nmo_bag_lv2'), s1[1], 0.34);
+
+      if (s2[0]) movePickupToHouse(pkById('nmo_part_1'), s2[0], 0.36);
+      if (s2[1]) movePickupToHouse(pkById('nmo_part_2'), s2[1], 0.36);
+      if (s2[2]) movePickupToHouse(pkById('nmo_part_3'), s2[2], 0.36);
+      if (s2[3]) movePickupToHouse(pkById('nmo_bag_lv3'), s2[3], 0.34);
+
+      if (s3[0]) movePickupToHouse(pkById('nmo_tool_2'), s3[0], 0.36);
+
+      if (s4[0]) movePickupToHouse(pkById('nmo_breach_1'), s4[0], 0.36);
+      if (s4[1]) movePickupToHouse(pkById('nmo_breach_2'), s4[1], 0.36);
+      const lv4Pool = shuffle([...s4.slice(2), ...s5]);
+      if (lv4Pool[0]) movePickupToHouse(pkById('nmo_bag_lv4'), lv4Pool[0], 0.34);
+    } else if (this.houses.length >= 12) {
+      // RANDOMIZE ALL SANDBOX MISSION OBJECTIVES + BACKPACKS ACROSS ALL 37 BUILDINGS & 4 UNDERGROUND ZONES!
+      const undergroundSpots = [
+        { x: -38, y: -2.82, z: -135, name: 'North Flooded Canal', wing: 'North Canal (-3.2m)' },
+        { x:  42, y: -2.82, z:  135, name: 'South Flooded Canal', wing: 'South Canal (-3.2m)' },
+        { x: -135, y: -3.02, z: -48, name: 'West Underground Subway', wing: 'Subway Level B2' },
+        { x:  135, y: -3.02, z:  48, name: 'East Sewer Catacombs', wing: 'Sewer Level B2' }
+      ];
+      const allEntries = [
+        ...this.houses.map((h) => ({ type: 'house', house: h })),
+        ...undergroundSpots.map((s) => ({ type: 'spot', spot: s }))
+      ];
+      const outerEntries = [
+        ...this.houses.filter((h) => Math.hypot(h.x, h.z) >= 58).map((h) => ({ type: 'house', house: h })),
+        ...undergroundSpots.map((s) => ({ type: 'spot', spot: s }))
+      ];
+
+      const relocateKind = (kind, pool, yOff) => {
+        const items = this.pickups.filter((p) => p.kind === kind);
+        const picks = shuffle(pool);
+        for (let i = 0; i < items.length && i < picks.length; i++) {
+          const dest = picks[i];
+          if (dest.type === 'house') movePickupToHouse(items[i], dest.house, yOff);
+          else movePickupToSpot(items[i], dest.spot);
+        }
+      };
+
+      relocateKind('fuse', allEntries, 0.42);
+      relocateKind('dogtag', allEntries, 0.35);
+      relocateKind('relic', allEntries, 0.42);
+      relocateKind('blackbox', outerEntries.length >= 3 ? outerEntries : allEntries, 0.36);
+
+      // Shuffle house backpacks too (keeping underground lv4 cache in West Subway)
+      const houseBags = this.pickups.filter((p) => p.kind === 'backpack' && p.id !== 'bag_lv4_sub_w');
+      const bagHouses = shuffle(this.houses);
+      for (let i = 0; i < houseBags.length && i < bagHouses.length; i++) {
+        movePickupToHouse(houseBags[i], bagHouses[i], 0.34);
+      }
     }
   }
 
