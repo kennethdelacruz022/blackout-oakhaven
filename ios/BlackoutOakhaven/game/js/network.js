@@ -341,7 +341,7 @@ export class MultiplayerClient {
 
   // Routes high-frequency realtime packets (state / enemies) ONLY over the single lowest-RTT
   // broker carrying live peer traffic, with TCP bufferedAmount guard to eliminate cellular bufferbloat!
-  _publishFastestDir(topic, textPayload) {
+  _publishFastestDir(topic, textPayload, maxBuffered = 1536) {
     const now = Date.now();
     let bestPeerSlot = null;
     let bestPeerRtt = Infinity;
@@ -358,8 +358,8 @@ export class MultiplayerClient {
     }
     const chosen = bestPeerSlot || bestAnySlot;
     if (chosen) {
-      // Drop redundant realtime position frame if socket TCP queue is backed up (prevents cellular bufferbloat ping spikes!)
-      if (chosen.ws.bufferedAmount > 1536) return false;
+      // Drop redundant realtime frame if socket TCP queue is backed up (prevents cellular bufferbloat ping spikes!)
+      if (chosen.ws.bufferedAmount > maxBuffered) return false;
       try {
         chosen.ws.send(buildMqttPublish(topic, textPayload, false));
         return true;
@@ -1785,7 +1785,8 @@ export class MultiplayerClient {
   send(msg) {
     if (!this.connected) return;
     const seq = ++this._roomSeq;
-    const isRealtime = msg.t === 'state' || msg.t === 's' || msg.t === 'enemies';
+    const isVoice = msg.t === 'voice';
+    const isRealtime = msg.t === 'state' || msg.t === 's' || msg.t === 'enemies' || isVoice;
     const wireObj = (this.mode === 'mqtt' && isRealtime)
       ? { ...msg, id: this.playerId, seq }
       : { ...msg, id: this.playerId, room: this.roomCode, seq };
@@ -1794,14 +1795,15 @@ export class MultiplayerClient {
       if (this.mode === 'mqtt') {
         const isRoomControl = msg.t === 'hello' || msg.t === 'hb' || msg.t === 'leave' || msg.t === 'room_full';
 
-        // 1. Direct WebRTC P2P UDP delivery for all gameplay & combat packets (zero broker latency!)
+        // 1. Direct WebRTC P2P UDP delivery for all gameplay, combat & voice packets (zero broker latency!)
         let missingP2P = this.peers.size === 0;
         if (!isRoomControl && this.peers.size > 0) {
           for (const pid of this.peers.keys()) {
             const rp = this.rtcPeers.get(pid);
             if (isRealtime) {
               if (rp && !rp.closed && rp.fastOpen && rp.dcFast && rp.dcFast.readyState === 'open') {
-                if (rp.dcFast.bufferedAmount < 8192) {
+                const maxBuf = isVoice ? 24576 : 8192;
+                if (rp.dcFast.bufferedAmount < maxBuf) {
                   try { rp.dcFast.send(text); } catch { missingP2P = true; }
                 }
               } else {
@@ -1821,7 +1823,7 @@ export class MultiplayerClient {
 
         // 2. Fallback / room-control over MQTT (single fastest broker for realtime, all brokers for critical)
         if (isRealtime) {
-          this._publishFastestDir(this.topic, text);
+          this._publishFastestDir(this.topic, text, isVoice ? 6144 : 1536);
         } else {
           this._publishAllDir(this.topic, text, false);
         }

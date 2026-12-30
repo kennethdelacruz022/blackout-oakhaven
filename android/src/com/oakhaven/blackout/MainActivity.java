@@ -1,9 +1,11 @@
 package com.oakhaven.blackout;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.graphics.Color;
 import android.hardware.Sensor;
@@ -24,6 +26,7 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -39,8 +42,10 @@ import java.util.Map;
 
 public class MainActivity extends Activity implements SensorEventListener {
     private static final String VIRTUAL_HOST = "blackout.local";
+    private static final int REQ_RECORD_AUDIO = 9001;
     private WebView webView;
     private long lastBackPressMs = 0L;
+    private PermissionRequest pendingWebPermissionRequest = null;
 
     // Native hardware gyroscope aiming state (zero gimbal lock, low latency!)
     private SensorManager sensorManager;
@@ -97,6 +102,32 @@ public class MainActivity extends Activity implements SensorEventListener {
             @Override
             public boolean onConsoleMessage(ConsoleMessage consoleMessage) {
                 return true;
+            }
+
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    boolean wantsAudio = false;
+                    for (String res : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                            wantsAudio = true;
+                            break;
+                        }
+                    }
+                    if (!wantsAudio) {
+                        request.deny();
+                        return;
+                    }
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{ PermissionRequest.RESOURCE_AUDIO_CAPTURE });
+                    } else {
+                        if (pendingWebPermissionRequest != null) {
+                            try { pendingWebPermissionRequest.deny(); } catch (Exception ignored) {}
+                        }
+                        pendingWebPermissionRequest = request;
+                        requestPermissions(new String[]{ Manifest.permission.RECORD_AUDIO }, REQ_RECORD_AUDIO);
+                    }
+                });
             }
         });
 
@@ -289,6 +320,25 @@ public class MainActivity extends Activity implements SensorEventListener {
             super.onBackPressed();
         } else {
             lastBackPressMs = now;
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_RECORD_AUDIO && pendingWebPermissionRequest != null) {
+            PermissionRequest req = pendingWebPermissionRequest;
+            pendingWebPermissionRequest = null;
+            boolean granted = grantResults != null && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            try {
+                if (granted) {
+                    req.grant(new String[]{ PermissionRequest.RESOURCE_AUDIO_CAPTURE });
+                } else {
+                    req.deny();
+                }
+            } catch (Exception ignored) {
+            }
         }
     }
 

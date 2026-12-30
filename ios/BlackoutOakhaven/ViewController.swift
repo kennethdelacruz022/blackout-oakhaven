@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import CoreMotion
+import AVFoundation
 
 final class LocalGameSchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "blackout-app"
@@ -71,7 +72,7 @@ final class LocalGameSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 }
 
-final class ViewController: UIViewController, WKScriptMessageHandler {
+final class ViewController: UIViewController, WKScriptMessageHandler, WKUIDelegate {
     private static let prefsKey = "oakhaven_blackout_settings_json_v2"
 
     private var webView: WKWebView!
@@ -149,6 +150,7 @@ final class ViewController: UIViewController, WKScriptMessageHandler {
         config.userContentController = ucc
 
         webView = WKWebView(frame: view.bounds, configuration: config)
+        webView.uiDelegate = self
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.isOpaque = true
         webView.backgroundColor = view.backgroundColor
@@ -164,6 +166,26 @@ final class ViewController: UIViewController, WKScriptMessageHandler {
 
         startGyroIfNeeded()
         startGyroFlushLoop()
+    }
+
+    @available(iOS 15.0, *)
+    func webView(_ webView: WKWebView,
+                 requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        if type == .microphone {
+            configureVoiceAudioSession()
+            decisionHandler(.grant)
+        } else {
+            decisionHandler(.deny)
+        }
+    }
+
+    private func configureVoiceAudioSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth, .mixWithOthers])
+        try? session.setActive(true)
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {

@@ -684,6 +684,29 @@
               </div>
               <input type="range" id="set-vol-amb" min="0" max="100" step="5" value="75" />
             </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Push-To-Talk Voice Chat</div>
+                <div class="s-desc">Hold 🎙 TALK button (or T key) in online matches to speak to your squad</div>
+              </div>
+              <input type="checkbox" id="set-voice-enabled" checked />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Voice Chat Volume (<span id="val-vol-voice">100%</span>)</div>
+              </div>
+              <input type="range" id="set-vol-voice" min="0" max="150" step="5" value="100" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="s-name">Tactical Radio Voice Filter</div>
+                <div class="s-desc">Adds realistic walkie-talkie radio tone to teammate voices</div>
+              </div>
+              <input type="checkbox" id="set-voice-radio" checked />
+            </div>
           </div>
         </div>
       </div>
@@ -716,6 +739,7 @@
         <div id="hud-perf" class="perf-badge">60 FPS • OFFLINE</div>
         <div id="hud-location" class="loc-badge">OAKHAVEN STREETS — BLACKOUT</div>
         <div id="hud-squad-list" class="hud-squad-list"></div>
+        <div id="hud-voice-speakers" class="hud-voice-speakers"></div>
       </div>
 
       <div class="hud-top-center">
@@ -767,6 +791,7 @@
 
     <!-- Right Touch Controls: Ergonomic Mobile FPS Thumb-Arc around FIRE -->
     <div class="hud-right-controls">
+      <button id="btn-ptt" class="ctrl-circle ctrl-ptt btn-pos-ptt" title="Hold to Talk (T)">🎙<span>TALK</span></button>
       <button id="btn-flashlight" class="ctrl-circle btn-pos-fl active" title="Flashlight">🔦<span>ON</span></button>
       <button id="btn-reload" class="ctrl-circle btn-pos-rld" title="Reload">↻<span>RLD</span></button>
       <button id="btn-ads" class="ctrl-circle btn-pos-ads" title="Aim Down Sights">🎯<span>AIM</span></button>

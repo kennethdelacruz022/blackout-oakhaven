@@ -17,9 +17,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>3.6.3</string>
+    <string>3.7.0</string>
     <key>CFBundleVersion</key>
-    <string>44</string>
+    <string>45</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UIStatusBarHidden</key>
@@ -45,6 +45,8 @@
     </array>
     <key>NSMotionUsageDescription</key>
     <string>Used for optional low-latency gyroscope aiming in Blackout: Oakhaven.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Used for Push-to-Talk squad voice chat in online multiplayer matches.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Used for direct low-ping peer-to-peer and LAN multiplayer matches.</string>
     <key>NSAppTransportSecurity</key>

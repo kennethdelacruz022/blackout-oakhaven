@@ -1,6 +1,6 @@
 // BLACKOUT: OAKHAVEN — Core Configuration, Weapons, Graphics Presets & 8 Cry of Fear Missions
 
-export const GAME_VERSION = '3.6.3';
+export const GAME_VERSION = '3.7.0';
 export const MAX_PLAYERS = 4;
 
 export const BACKPACK_LEVELS = {
@@ -975,6 +975,9 @@ export const DEFAULT_SETTINGS = {
   masterVolume: 0.82,
   sfxVolume: 0.92,
   ambientVolume: 0.78,
+  voiceEnabled: true,
+  voiceVolume: 1.0,
+  voiceRadioFilter: true,
   playerId: '',
   playerName: 'OP-' + Math.floor(100 + Math.random() * 899),
   friends: [],

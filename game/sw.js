@@ -1,4 +1,4 @@
-const CACHE_NAME = 'blackout-oakhaven-v3.6.3';
+const CACHE_NAME = 'blackout-oakhaven-v3.7.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const CORE_ASSETS = [
   './js/weapons.js',
   './js/entities.js',
   './js/audio.js',
+  './js/voice.js',
   './js/textures.js',
   './lib/three.module.min.js',
   './icons/apple-touch-icon.png',

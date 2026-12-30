@@ -23,6 +23,7 @@ import { BlackoutVillage } from './world.js';
 import { WeaponSystem } from './weapons.js';
 import { RemotePlayerAvatar, HorrorEnemy } from './entities.js';
 import { MultiplayerClient } from './network.js';
+import { SquadVoiceChat } from './voice.js';
 
 const PLAYER_RADIUS = 0.44;
 const ENEMY_RADIUS = 0.44;
@@ -31,6 +32,24 @@ class BlackoutGame {
   constructor() {
     this.settings = loadSettings();
     this.audio = new HorrorAudio();
+    this.pttTouchId = null;
+    this.pttKeyDown = false;
+    this._lastVoiceOfflineHintAt = 0;
+    this.voice = new SquadVoiceChat({
+      onFrame: (b64, sr) => {
+        if (this.net && this.net.isOnline) {
+          this.net.send({ t: 'voice', d: b64, sr, n: this.settings.playerName });
+        }
+      },
+      onTalkEnd: () => {
+        if (this.net && this.net.isOnline) {
+          this.net.send({ t: 'voice_end' });
+        }
+      },
+      onStateChange: () => this._renderVoiceHud(),
+      onError: (msg) => this._addFeed(`🎙 ${msg}`, 'warn')
+    });
+    this.voice.setSettings(this.settings);
     this.state = this.settings.skipIntro ? 'menu' : 'intro';
     this.selectedMapId = MAPS.some((m) => m.id === this.settings.selectedMap) ? this.settings.selectedMap : MAPS[0].id;
     this.selectedDifficultyId = DIFFICULTIES.some((d) => d.id === this.settings.selectedDifficulty) ? this.settings.selectedDifficulty : 'normal';
@@ -429,6 +448,7 @@ class BlackoutGame {
         }
       },
       onPeerLeave: (id, name) => {
+        this.voice?.receiveTalkEnd(id);
         const av = this.remotePlayers.get(id);
         if (av) {
           av.dispose();
@@ -1164,6 +1184,7 @@ class BlackoutGame {
 
   _confirmExitGame() {
     try { saveSettings(this.settings); } catch {}
+    try { this.voice?.dispose(); } catch {}
     try {
       if (this.net) {
         this.net.announceLobbyPresence(true);
@@ -1884,6 +1905,16 @@ class BlackoutGame {
   }
 
   _handleNetMessage(msg) {
+    if (msg.t === 'voice') {
+      const peer = this.net?.peers?.get(msg.id);
+      const speakerName = msg.n || peer?.name || msg.id;
+      this.voice?.receiveFrame(msg.id, speakerName, msg.d, msg.sr || 8000);
+      return;
+    }
+    if (msg.t === 'voice_end') {
+      this.voice?.receiveTalkEnd(msg.id);
+      return;
+    }
     if (msg.t === 'hello' && this.net.isHost) {
       if (this.state === 'playing' || this.state === 'paused') {
         this.net.send({
@@ -2379,6 +2410,7 @@ class BlackoutGame {
     bindRange('set-vol-master', 'val-vol-master', '%');
     bindRange('set-vol-sfx', 'val-vol-sfx', '%');
     bindRange('set-vol-amb', 'val-vol-amb', '%');
+    bindRange('set-vol-voice', 'val-vol-voice', '%');
 
     // Live Crosshair Settings preview & color swatch bindings
     const refreshChPreview = () => {
@@ -2504,6 +2536,7 @@ class BlackoutGame {
       { id: 'btn-knife', label: 'KNIFE' },
       { id: 'btn-reload', label: 'RELOAD' },
       { id: 'btn-flashlight', label: 'FLASHLIGHT' },
+      { id: 'btn-ptt', label: 'TALK (PTT)' },
       { id: 'joystick-base', label: 'JOYSTICK' },
       { id: 'btn-sprint', label: 'SPRINT' },
       { id: 'btn-crouch', label: 'CROUCH' },
@@ -3087,6 +3120,44 @@ class BlackoutGame {
     this._bindMultiTouchTap(document.getElementById('btn-jump'), () => this._tryJump());
     this._bindMultiTouchTap(document.getElementById('btn-heal'), () => this._tryUseHeal());
 
+    // Multi-touch Push-To-Talk button (hold while moving/aiming/shooting, release to stop!)
+    const btnPtt = document.getElementById('btn-ptt');
+    if (btnPtt) {
+      btnPtt.addEventListener('touchstart', (e) => {
+        if (this.hudEditMode) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.pttTouchId === null && e.changedTouches.length > 0) {
+          this.pttTouchId = e.changedTouches[0].identifier;
+          this._startPtt();
+        }
+      }, { passive: false });
+      const endPttTouch = (e) => {
+        if (this.pttTouchId === null) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier === this.pttTouchId) {
+            this.pttTouchId = null;
+            this._stopPtt();
+          }
+        }
+      };
+      btnPtt.addEventListener('touchend', endPttTouch);
+      btnPtt.addEventListener('touchcancel', endPttTouch);
+      btnPtt.addEventListener('mousedown', (e) => {
+        if (this.hudEditMode) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this._startPtt();
+      });
+      window.addEventListener('mouseup', () => {
+        if (this.voice && (this.voice.isTalking || this.voice.wantTalk) && this.pttTouchId === null && !this.pttKeyDown) {
+          this._stopPtt();
+        }
+      });
+    }
+    window.addEventListener('blur', () => this._stopPtt());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this._stopPtt(); });
+
     // iOS Safari & WKWebView audio unlock on first touch gesture
     const unlockIosAudio = () => {
       this.audio.init();
@@ -3105,6 +3176,10 @@ class BlackoutGame {
       if (e.code === 'KeyQ') this._tryShove();
       if (e.code === 'KeyH') this._tryUseHeal();
       if (e.code === 'KeyV') document.getElementById('btn-knife').click();
+      if (e.code === 'KeyT' && !e.repeat) {
+        this.pttKeyDown = true;
+        this._startPtt();
+      }
       if (e.code === 'KeyB' || e.code === 'KeyI') { e.preventDefault(); this._toggleBag(); return; }
       if (e.code === 'Tab') { e.preventDefault(); this._toggleScoreboard(); return; }
       if (e.code === 'Escape') {
@@ -3120,7 +3195,13 @@ class BlackoutGame {
         if (wId && this.weapons.equip(wId)) this._refreshWeaponStrip();
       }
     });
-    window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+    window.addEventListener('keyup', (e) => {
+      this.keys[e.code] = false;
+      if (e.code === 'KeyT') {
+        this.pttKeyDown = false;
+        this._stopPtt();
+      }
+    });
 
     lookZone.addEventListener('mousedown', (e) => {
       if (this.state !== 'playing') return;
@@ -3661,6 +3742,15 @@ class BlackoutGame {
     document.getElementById('val-vol-sfx').textContent = Math.round(s.sfxVolume * 100) + '%';
     document.getElementById('set-vol-amb').value = Math.round(s.ambientVolume * 100);
     document.getElementById('val-vol-amb').textContent = Math.round(s.ambientVolume * 100) + '%';
+    const vEn = document.getElementById('set-voice-enabled');
+    if (vEn) vEn.checked = s.voiceEnabled !== false;
+    const vVol = document.getElementById('set-vol-voice');
+    const vVolPct = Math.round((s.voiceVolume ?? 1.0) * 100);
+    if (vVol) vVol.value = vVolPct;
+    const vVolLbl = document.getElementById('val-vol-voice');
+    if (vVolLbl) vVolLbl.textContent = vVolPct + '%';
+    const vRad = document.getElementById('set-voice-radio');
+    if (vRad) vRad.checked = s.voiceRadioFilter !== false;
     document.getElementById('set-skip-intro').checked = s.skipIntro;
     this._populateCrosshairInputs();
   }
@@ -3809,6 +3899,12 @@ class BlackoutGame {
     s.masterVolume = parseInt(document.getElementById('set-vol-master').value, 10) / 100;
     s.sfxVolume = parseInt(document.getElementById('set-vol-sfx').value, 10) / 100;
     s.ambientVolume = parseInt(document.getElementById('set-vol-amb').value, 10) / 100;
+    const vEn = document.getElementById('set-voice-enabled');
+    if (vEn) s.voiceEnabled = vEn.checked;
+    const vVol = document.getElementById('set-vol-voice');
+    if (vVol) s.voiceVolume = parseInt(vVol.value, 10) / 100;
+    const vRad = document.getElementById('set-voice-radio');
+    if (vRad) s.voiceRadioFilter = vRad.checked;
     s.skipIntro = document.getElementById('set-skip-intro').checked;
 
     saveSettings(s);
@@ -3843,6 +3939,8 @@ class BlackoutGame {
     this.weapons.applyGraphicsSettings(s);
     this.world.setParticleQuality(s.particles);
     this.audio.applySettings(s);
+    this.voice?.setSettings(s);
+    this._renderVoiceHud();
 
     if (window.AndroidBridge && typeof window.AndroidBridge.setGyroActive === 'function') {
       try { window.AndroidBridge.setGyroActive((s.gyroMode || 'off') !== 'off'); } catch {}
@@ -3855,6 +3953,68 @@ class BlackoutGame {
     this._applyHudLayout();
     this._syncJoystickModeUI();
     this._onResize();
+  }
+
+  async _startPtt() {
+    if (!this.voice || this.state !== 'playing') return;
+    if (this.settings.voiceEnabled === false) {
+      this._addFeed('🎙 Voice Chat is muted — enable it in Settings > Audio.', 'warn');
+      return;
+    }
+    if (!this.net || !this.net.isOnline) {
+      const now = Date.now();
+      if (now - this._lastVoiceOfflineHintAt > 3500) {
+        this._lastVoiceOfflineHintAt = now;
+        this._addFeed('🎙 Push-To-Talk active (join Online Multiplayer to talk with teammates)', 'warn');
+      }
+    }
+    if (this.settings.haptics) {
+      try { window.AndroidBridge?.vibrate?.(16); } catch {}
+    }
+    await this.voice.startTalk();
+    this._renderVoiceHud();
+  }
+
+  _stopPtt() {
+    this.pttTouchId = null;
+    this.pttKeyDown = false;
+    if (this.voice && (this.voice.isTalking || this.voice.wantTalk)) {
+      this.voice.stopTalk(true);
+    }
+    this._renderVoiceHud();
+  }
+
+  _renderVoiceHud() {
+    const btn = document.getElementById('btn-ptt');
+    const isMuted = this.settings.voiceEnabled === false;
+    const isTalking = Boolean(this.voice && this.voice.isTalking);
+    if (btn) {
+      btn.classList.toggle('talking', isTalking);
+      btn.classList.toggle('muted', isMuted);
+      const lbl = btn.querySelector('span');
+      if (lbl) lbl.textContent = isMuted ? 'MUTE' : (isTalking ? 'LIVE' : 'TALK');
+    }
+    const box = document.getElementById('hud-voice-speakers');
+    if (!box) return;
+    const speakers = this.voice ? this.voice.getActiveSpeakers() : [];
+    const pills = [];
+    if (isTalking) {
+      pills.push(`
+        <div class="voice-speaker-pill self">
+          <span class="voice-bars"><i></i><i></i><i></i></span>
+          <span>🎙 ${this._escHtml(this.settings.playerName)} (YOU)</span>
+        </div>
+      `);
+    }
+    for (const sp of speakers) {
+      pills.push(`
+        <div class="voice-speaker-pill">
+          <span class="voice-bars"><i></i><i></i><i></i></span>
+          <span>🎙 ${this._escHtml(sp.name)}</span>
+        </div>
+      `);
+    }
+    box.innerHTML = pills.join('');
   }
 
   // =========================================================================
@@ -4169,6 +4329,7 @@ class BlackoutGame {
 
   _pauseGame() {
     if (this.state !== 'playing') return;
+    this._stopPtt();
     this._toggleScoreboard(false);
     this._toggleBag(false);
     this.state = 'paused';
@@ -4197,6 +4358,8 @@ class BlackoutGame {
   }
 
   _endMatch(victory) {
+    this._stopPtt();
+    this.voice?.clearSpeakers();
     this._toggleScoreboard(false);
     this._toggleBag(false);
     this.state = 'ended';
