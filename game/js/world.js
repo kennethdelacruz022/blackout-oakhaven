@@ -2372,9 +2372,9 @@ export class BlackoutVillage {
     const buildRetainingWithRamps = (isHoriz, sideSign) => {
       let cur = -125;
       for (const rc of rampCoords) {
-        if (rc - 4.4 > cur) {
-          const len = (rc - 4.4) - cur;
-          const mid = (cur + (rc - 4.4)) * 0.5;
+        if (rc - 4.0 > cur) {
+          const len = (rc - 4.0) - cur;
+          const mid = (cur + (rc - 4.0)) * 0.5;
           if (isHoriz) {
             this._addBox(len, 4.1, 0.65, mid, -1.25, sideSign * 125.1, this.mats.concrete, true, true);
           } else {
@@ -2389,7 +2389,7 @@ export class BlackoutVillage {
           if (sideSign < 0) this._addWalkRamp(-133, -125, rc - 4.0, rc + 4.0, -3.4, 0, 'x', 'WEST SUBWAY STAIRS');
           else              this._addWalkRamp( 125,  133, rc - 4.0, rc + 4.0, 0, -3.4, 'x', 'EAST SEWER STAIRS');
         }
-        cur = rc + 4.4;
+        cur = rc + 4.0;
       }
       if (125 > cur) {
         const len = 125 - cur;
@@ -2815,9 +2815,9 @@ export class BlackoutVillage {
     const rampZs = [96, 51, 2, -49, -86];
     let curZ = -102;
     for (const rz of rampZs.slice().sort((a, b) => a - b)) {
-      if (rz - 4.2 > curZ) {
-        const len = (rz - 4.2) - curZ;
-        const mid = (curZ + (rz - 4.2)) * 0.5;
+      if (rz - 3.6 > curZ) {
+        const len = (rz - 3.6) - curZ;
+        const mid = (curZ + (rz - 3.6)) * 0.5;
         this._addBox(0.55, 2.75, len, -5.65, -1.15, mid, this.mats.concrete, true, true);
         this._addBox(0.55, 2.75, len,  5.65, -1.15, mid, this.mats.concrete, true, true);
       }
@@ -2826,7 +2826,7 @@ export class BlackoutVillage {
       this._addWalkRamp( 3.2,  8.2, rz - 3.6, rz + 3.6, -2.4, 0, 'x', 'EAST CANAL STAIRS');
       // Overhead steel drainage pipe arch for gritty canal skyline
       this._addBox(12.2, 0.42, 0.55, 0, 4.35, rz, this.mats.rust, false, true, false);
-      curZ = rz + 4.2;
+      curZ = rz + 3.6;
     }
     if (106 > curZ) {
       const len = 106 - curZ;
@@ -2935,15 +2935,15 @@ export class BlackoutVillage {
     const rampZs = [96, 51, 2, -49, -86];
     let curZ = -102;
     for (const rz of rampZs.slice().sort((a, b) => a - b)) {
-      if (rz - 4.2 > curZ) {
-        const len = (rz - 4.2) - curZ;
-        const mid = (curZ + (rz - 4.2)) * 0.5;
+      if (rz - 3.6 > curZ) {
+        const len = (rz - 3.6) - curZ;
+        const mid = (curZ + (rz - 3.6)) * 0.5;
         this._addBox(0.45, 1.85, len, -5.05, -0.78, mid, this.mats.concrete, true, true);
         this._addBox(0.45, 1.85, len,  5.05, -0.78, mid, this.mats.concrete, true, true);
       }
       this._addWalkRamp(-7.6, -2.8, rz - 3.6, rz + 3.6, 0, -1.6, 'x', 'WEST PLATFORM STAIRS');
       this._addWalkRamp( 2.8,  7.6, rz - 3.6, rz + 3.6, -1.6, 0, 'x', 'EAST PLATFORM STAIRS');
-      curZ = rz + 4.2;
+      curZ = rz + 3.6;
     }
     if (106 > curZ) {
       const len = 106 - curZ;
@@ -3173,15 +3173,15 @@ export class BlackoutVillage {
     const rampZs = [96, 51, 2, -49, -86];
     let curZ = -103;
     for (const rz of rampZs.slice().sort((a, b) => a - b)) {
-      if (rz - 4.2 > curZ) {
-        const len = (rz - 4.2) - curZ;
-        const mid = (curZ + (rz - 4.2)) * 0.5;
+      if (rz - 3.6 > curZ) {
+        const len = (rz - 3.6) - curZ;
+        const mid = (curZ + (rz - 3.6)) * 0.5;
         this._addBox(0.45, 2.25, len, -5.05, -0.95, mid, this.mats.concrete, true, true);
         this._addBox(0.45, 2.25, len,  5.05, -0.95, mid, this.mats.concrete, true, true);
       }
       this._addWalkRamp(-7.8, -2.8, rz - 3.6, rz + 3.6, 0, -2.0, 'x', 'WEST WARD STAIRS');
       this._addWalkRamp( 2.8,  7.8, rz - 3.6, rz + 3.6, -2.0, 0, 'x', 'EAST WARD STAIRS');
-      curZ = rz + 4.2;
+      curZ = rz + 3.6;
     }
     if (107 > curZ) {
       const len = 107 - curZ;
@@ -4144,6 +4144,11 @@ export class BlackoutVillage {
     const maxAbsX = this.isNmoMap ? 75.0 : (this.worldRadius - 1);
     const maxAbsZ = this.isNmoMap ? 121.0 : (this.worldRadius - 1);
     if (Math.abs(x) > maxAbsX || Math.abs(z) > maxAbsZ) return true;
+    // Block walking straight through steep vertical elevation cliffs / upper-floor ledges without jumping or using a ramp!
+    if (footY !== null) {
+      const nextGroundY = this.getGroundY(x, z);
+      if (nextGroundY > footY + 0.32) return true;
+    }
     const g = this._colGrid;
     if (g) {
       const cx0 = Math.max(0, Math.floor((x - radius - g.minCoord) * g.invCell));
@@ -4160,8 +4165,8 @@ export class BlackoutVillage {
             if (footY !== null) {
               const topY = c.maxY ?? 2.0;
               const botY = c.minY ?? -10.0;
-              // If player jumped above the top surface (or small step-up <= 0.34m), allow moving onto it!
-              if (footY >= topY - 0.34) continue;
+              // Must actually JUMP so feet clear the object's top (only <= 0.08m curb lip passes while walking!)
+              if (footY >= topY - 0.08) continue;
               // If collider starts well above player's head, pass underneath!
               if (botY > footY + 1.65) continue;
             }
@@ -4179,7 +4184,7 @@ export class BlackoutVillage {
       if (footY !== null) {
         const topY = c.maxY ?? 2.0;
         const botY = c.minY ?? -10.0;
-        if (footY >= topY - 0.34 || botY > footY + 1.65) continue;
+        if (footY >= topY - 0.08 || botY > footY + 1.65) continue;
       }
       if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) {
         return true;
@@ -4190,8 +4195,10 @@ export class BlackoutVillage {
 
   // Returns highest walkable surface under player (terrain elevation zones + jumpable crates, cars, tables, barriers, ledges!)
   getSupportY(x, z, currentY = 0, radius = 0.34) {
-    let bestY = this.getGroundY(x, z);
-    const maxStep = currentY + 0.45;
+    const terrainY = this.getGroundY(x, z);
+    // Never pull/teleport the player upward onto a high floor/cliff above their current feet!
+    let bestY = terrainY <= currentY + 0.36 ? terrainY : currentY;
+    const maxStep = currentY + 0.10;
     const g = this._colGrid;
     if (g) {
       const cx0 = Math.max(0, Math.floor((x - radius - g.minCoord) * g.invCell));

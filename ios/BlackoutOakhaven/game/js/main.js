@@ -4033,6 +4033,7 @@ class BlackoutGame {
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i];
       if (!b || !b.alive || b.pos === pos) continue;
+      if (Math.abs((pos.y || 0) - (b.pos.y || 0)) > 1.55) continue;
       const dx = pos.x - b.pos.x;
       const dz = pos.z - b.pos.z;
       const minDist = myRadius + (b.radius || PLAYER_RADIUS);
@@ -4042,7 +4043,7 @@ class BlackoutGame {
         const nx = dist > 0.0001 ? dx / dist : Math.cos(i * 2.1 + 0.5);
         const nz = dist > 0.0001 ? dz / dist : Math.sin(i * 2.1 + 0.5);
         const push = minDist - dist + 0.002;
-        this.world.resolveMovement(pos, pos.x + nx * push, pos.z + nz * push, myRadius);
+        this.world.resolveMovement(pos, pos.x + nx * push, pos.z + nz * push, myRadius, pos.y);
       }
     }
   }
@@ -5159,14 +5160,18 @@ class BlackoutGame {
       this.player.jumpCooldown = Math.max(0, (this.player.jumpCooldown || 0) - dt);
       if (this.player.grounded) {
         const dyG = supportY - this.player.pos.y;
-        if (dyG >= -0.34 && dyG <= 0.45) {
-          // Smoothly hug ramps, curbs & low step-ups onto props without snapping!
-          this.player.pos.y += dyG * (1 - Math.exp(-20 * dt));
+        if (dyG >= -0.34 && dyG <= 0.34) {
+          // Smoothly hug sloped ramps & tiny curbs (<= 0.34m) without snapping!
+          this.player.pos.y += dyG * (1 - Math.exp(-22 * dt));
         } else if (dyG < -0.34) {
           // Stepped off the edge of a crate, car, table, or ledge -> fall naturally under gravity!
           this.player.grounded = false;
         } else {
-          this.player.pos.y = supportY;
+          // Higher floor/ledge (> 0.34m above feet) -> NEVER teleport up! Must jump or take a ramp!
+          this.player.pos.x = prevX;
+          this.player.pos.z = prevZ;
+          this.player.velX = 0;
+          this.player.velZ = 0;
         }
       }
       if (!this.player.grounded || this.player.vy !== 0) {
