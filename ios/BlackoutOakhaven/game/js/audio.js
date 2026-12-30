@@ -158,6 +158,11 @@ export class HorrorAudio {
       m249:     { freq: 760,  low: 118, dur: 0.30, punch: 0.92 },
       shotgun:  { freq: 520,  low: 88,  dur: 0.45, punch: 1.0  },
       spas12:   { freq: 560,  low: 92,  dur: 0.40, punch: 0.98 },
+      aa12:     { freq: 510,  low: 88,  dur: 0.34, punch: 0.96 },
+      glock19:  { freq: 1120, low: 155, dur: 0.16, punch: 0.76 },
+      mp7:      { freq: 1380, low: 182, dur: 0.11, punch: 0.68 },
+      p90:      { freq: 1460, low: 192, dur: 0.10, punch: 0.70 },
+      rpk:      { freq: 760,  low: 108, dur: 0.27, punch: 0.94 },
       sniper:   { freq: 680,  low: 72,  dur: 0.58, punch: 1.0  },
       barrett:  { freq: 540,  low: 54,  dur: 0.76, punch: 1.0  }
     };

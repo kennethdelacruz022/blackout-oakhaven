@@ -32,9 +32,9 @@ export class BlackoutVillage {
     this._customTextures = [];
     this.nmoGates = {};
     this.elevationZones = [];
-    this.isNmoMap = this.mapId === 'nmo_broadway' || this.mapId === 'nmo_shelter' || this.mapId === 'nmo_canals' || this.mapId === 'nmo_subway';
+    this.isNmoMap = this.mapId === 'nmo_broadway' || this.mapId === 'nmo_shelter' || this.mapId === 'nmo_canals' || this.mapId === 'nmo_subway' || this.mapId === 'nmo_asylum';
     this.nmoSpawn = this.isNmoMap ? { x: 0, z: 112 } : null;
-    this.worldRadius = this.isNmoMap ? 126 : 144; // 288m x 288m sandbox maps (37 buildings + canals & undergrounds!), 88m x 244m 5-sector NMRiH marathons!
+    this.worldRadius = this.isNmoMap ? 126 : 144; // 288m x 288m sandbox maps (37 buildings + canals & undergrounds!), 152m x 244m multi-wing NMRiH marathons!
 
     this._initMaterials();
     this._buildSkyAndLighting();
@@ -46,6 +46,8 @@ export class BlackoutVillage {
       this._buildNmoCanalsMap();
     } else if (this.mapId === 'nmo_subway') {
       this._buildNmoSubwayMap();
+    } else if (this.mapId === 'nmo_asylum') {
+      this._buildNmoAsylumMap();
     } else if (this.mapId === 'hospital') {
       this._buildHospitalMap();
     } else if (this.mapId === 'industrial') {
@@ -54,6 +56,10 @@ export class BlackoutVillage {
       this._buildSuburbsMap();
     } else if (this.mapId === 'bunker') {
       this._buildBunkerMap();
+    } else if (this.mapId === 'asylum') {
+      this._buildAsylumMap();
+    } else if (this.mapId === 'catacombs') {
+      this._buildCatacombsMap();
     } else {
       this._buildTerrainAndAlleys();
       this._buildNarrowHouses();
@@ -243,26 +249,30 @@ export class BlackoutVillage {
 
   _buildSkyAndLighting() {
     // TRUE PITCH-BLACK BLACKOUT HORROR (Oppressive fog swallows alleys just beyond your flashlight!)
-    this.scene.background = new THREE.Color(0x000000);
-    this.scene.fog = new THREE.FogExp2(0x000000, this.mapId === 'hospital' || this.mapId === 'bunker' ? 0.047 : 0.043);
+    const isAsylum = this.mapId === 'asylum' || this.mapId === 'nmo_asylum';
+    const isCatacombs = this.mapId === 'catacombs';
+    const fogHex = isAsylum ? 0x050102 : isCatacombs ? 0x020408 : 0x000000;
+    const fogDensity = (isAsylum || isCatacombs) ? 0.052 : (this.mapId === 'hospital' || this.mapId === 'bunker' ? 0.047 : 0.043);
+    this.scene.background = new THREE.Color(fogHex);
+    this.scene.fog = new THREE.FogExp2(fogHex, fogDensity);
     if (this.textures.envMap) {
       this.scene.environment = this.textures.envMap;
     }
 
     // Suffocating pitch-black ambient so dark rooms are terrifying without a flashlight!
-    this.hemiLight = new THREE.HemisphereLight(0x05080d, 0x010102, 0.018);
+    this.hemiLight = new THREE.HemisphereLight(isAsylum ? 0x0c0406 : isCatacombs ? 0x060b14 : 0x05080d, 0x010102, 0.016);
     this.root.add(this.hemiLight);
 
     // Cold dead moonlight rim — never washes out the darkness
-    this.moonLight = new THREE.DirectionalLight(0x131d2b, 0.014);
+    this.moonLight = new THREE.DirectionalLight(isCatacombs ? 0x1b2b42 : 0x131d2b, isCatacombs ? 0.022 : 0.014);
     this.moonLight.position.set(-40, 62, -30);
     this.root.add(this.moonLight);
 
     // Dramatic storm lightning (briefly silhouettes looming horrors in the fog!)
-    this.lightningLight = new THREE.DirectionalLight(0x98bdf8, 0);
+    this.lightningLight = new THREE.DirectionalLight(isAsylum ? 0xff7070 : 0x98bdf8, 0);
     this.lightningLight.position.set(30, 85, 18);
     this.root.add(this.lightningLight);
-    this.lightningTimer = 11 + Math.random() * 13;
+    this.lightningTimer = (isAsylum || isCatacombs) ? (7 + Math.random() * 9) : (11 + Math.random() * 13);
 
     // Fixed 3-slot pooled PointLights: ALWAYS visible=true (intensity=0 when idle) so Three.js NEVER recompiles shaders!
     this.dynamicLightPool = [];
@@ -336,8 +346,8 @@ export class BlackoutVillage {
     if (collide) {
       this.colliders.push({
         minX: x - w / 2, maxX: x + w / 2,
-        minZ: z - d / 2, maxZ: z + d / 2,
-        maxY: y + h / 2
+        minY: y - h / 2, maxY: y + h / 2,
+        minZ: z - d / 2, maxZ: z + d / 2
       });
     }
     if (collide || shootable) {
@@ -2171,6 +2181,24 @@ export class BlackoutVillage {
           'NORTH MISSILE SILO BAY', 'COMMAND BUNKER ALPHA', 'EAST SWITCHYARD TOWER', 'ARMORED CONVOY GARAGE',
           'SOUTH RAIL DEPOT', 'DEEP STORAGE VAULT B', 'WEST PERIMETER BARRACKS', 'DECON TUNNEL STATION'
         ]
+      },
+      asylum: {
+        a: { extMat: this.mats.hospWall, floorMat: this.mats.hospFloor, flatRoof: true, stone: true },
+        b: { extMat: this.mats.stone, floorMat: this.mats.hospFloor, flatRoof: true, stone: true },
+        c: { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true },
+        names: [
+          'VIOLENT PATIENT WARD G', 'NORTH HYDROTHERAPY ANNEX', 'BLOOD AUTOPSY PAVILION', 'EAST PADDED CELLBLOCK',
+          'SOUTH CREMATORIUM WING', 'ELECTROSHOCK RESEARCH LAB', 'WEST ORDERLY BARRACKS', 'QUARANTINE ISOLATION WING'
+        ]
+      },
+      catacombs: {
+        a: { extMat: this.mats.stone, floorMat: this.mats.concrete, flatRoof: false, stone: true },
+        b: { extMat: this.mats.concrete, floorMat: this.mats.concrete, flatRoof: true, stone: true },
+        c: { extMat: this.mats.woodExt, floorMat: this.mats.floor, flatRoof: false, stone: false },
+        names: [
+          'NORTH OSSUARY MAUSOLEUM', 'HIGH PRIEST CRYPT', 'EAST BELLTOWER CHAPEL', 'GRAVEDIGGER LODGE',
+          'SOUTH BONE VAULT', 'ABANDONED MORTUARY HALL', 'WEST FAMILY TOMB', 'CURSED RELIQUARY SHRINE'
+        ]
       }
     };
     const th = themes[this.mapId] || themes.oakhaven;
@@ -2383,11 +2411,11 @@ export class BlackoutVillage {
   // NO MORE ROOM IN HELL (NMRiH) OBJECTIVE ESCAPE MAPS (4 Massive 5-Sector Maps!)
   // =========================================================================
   _addNmoSectorDivider(z, gateId, label, openStyle = 'swing', visualKind = 'chain', interactable = true, floorY = 0) {
-    // Solid concrete/steel perimeter divider wings spanning [-44, -4.2] and [+4.2, +44] (sealed tight down to floorY!)
+    // Solid concrete/steel perimeter divider wings spanning [-76, -4.2] and [+4.2, +76] (sealed tight down to floorY!)
     const wallH = 5.2 - floorY;
     const wallCy = floorY + wallH * 0.5;
-    this._addBox(39.8, wallH, 0.72, -24.1, wallCy, z, this.mats.concrete, true, true);
-    this._addBox(39.8, wallH, 0.72, 24.1, wallCy, z, this.mats.concrete, true, true);
+    this._addBox(71.8, wallH, 0.72, -40.1, wallCy, z, this.mats.concrete, true, true);
+    this._addBox(71.8, wallH, 0.72,  40.1, wallCy, z, this.mats.concrete, true, true);
     // Steel gateway frame pillars & overhead header beam
     this._addBox(0.55, wallH, 0.95, -4.3, wallCy, z, this.mats.metalDark, true, true);
     this._addBox(0.55, wallH, 0.95, 4.3, wallCy, z, this.mats.metalDark, true, true);
@@ -2656,17 +2684,8 @@ export class BlackoutVillage {
     this._addJerseyBarrier(2.4, 20.5, 2.4, false);
     this._addJerseyBarrier(-2.4, -27.5, 2.4, false);
 
-    // Tall City Quarantine Perimeter Walls enclosing [-44, +44] x [-122, +122]
-    for (let z = -122; z <= 122; z += 12) {
-      const seg = Math.min(12, 122 - z + 6);
-      this._addBox(0.6, 6.2, seg, -44, 3.1, z, this.mats.stone, true, true);
-      this._addBox(0.6, 6.2, seg,  44, 3.1, z, this.mats.stone, true, true);
-    }
-    for (let x = -44; x <= 44; x += 12) {
-      const seg = Math.min(12, 44 - x + 6);
-      this._addBox(seg, 6.2, 0.6, x, 3.1, -122, this.mats.stone, true, true);
-      this._addBox(seg, 6.2, 0.6, x, 3.1,  122, this.mats.stone, true, true);
-    }
+    // Expand laterally into a 152m x 244m multi-wing city district (branching side-streets + 10 extra buildings!)
+    this._buildNmoSideWings('broadway');
   }
 
   _buildNmoShelterMap() {
@@ -2753,17 +2772,7 @@ export class BlackoutVillage {
     this._addJerseyBarrier(2.4, 20.5, 2.4, false);
     this._addJerseyBarrier(-2.4, -27.5, 2.4, false);
 
-    // Reinforced Underground Concrete Bunker Perimeter Walls
-    for (let z = -122; z <= 122; z += 12) {
-      const seg = Math.min(12, 122 - z + 6);
-      this._addBox(0.7, 5.8, seg, -44, 2.9, z, this.mats.concrete, true, true);
-      this._addBox(0.7, 5.8, seg,  44, 2.9, z, this.mats.concrete, true, true);
-    }
-    for (let x = -44; x <= 44; x += 12) {
-      const seg = Math.min(12, 44 - x + 6);
-      this._addBox(seg, 5.8, 0.7, x, 2.9, -122, this.mats.concrete, true, true);
-      this._addBox(seg, 5.8, 0.7, x, 2.9,  122, this.mats.concrete, true, true);
-    }
+    this._buildNmoSideWings('shelter');
   }
 
   _buildNmoCanalsMap() {
@@ -2876,16 +2885,7 @@ export class BlackoutVillage {
     this._addSandbagWall(-4.2, -102.0, 4, false);
     this._addSandbagWall( 4.2, -102.0, 4, false);
 
-    for (let z = -122; z <= 122; z += 12) {
-      const seg = Math.min(12, 122 - z + 6);
-      this._addBox(0.7, 6.2, seg, -44, 3.1, z, this.mats.concrete, true, true);
-      this._addBox(0.7, 6.2, seg,  44, 3.1, z, this.mats.concrete, true, true);
-    }
-    for (let x = -44; x <= 44; x += 12) {
-      const seg = Math.min(12, 44 - x + 6);
-      this._addBox(seg, 6.2, 0.7, x, 3.1, -122, this.mats.concrete, true, true);
-      this._addBox(seg, 6.2, 0.7, x, 3.1,  122, this.mats.concrete, true, true);
-    }
+    this._buildNmoSideWings('canals');
   }
 
   _buildNmoSubwayMap() {
@@ -3000,16 +3000,395 @@ export class BlackoutVillage {
     this._addShippingContainer( 30.0,  14.0, true, 'containerRed', false);
     this._addShippingContainer(-30.0, -49.0, true, 'containerOlive', false);
 
+    this._buildNmoSideWings('subway');
+  }
+
+  // =========================================================================
+  // v3.5.0 MULTI-WING NMRiH LATERAL EXPANSION (152m x 244m — NOT JUST STRAIGHT!)
+  // Adds branching East/West side avenues, cross-alleys, 10 extra buildings (32 total!),
+  // jumpable props & sealed outer perimeter walls at x=+/-76, z=+/-122!
+  // =========================================================================
+  _buildNmoSideWings(kind = 'broadway') {
+    const isSubway = kind === 'subway';
+    const isCanals = kind === 'canals';
+    const isAsylum = kind === 'asylum';
+    const isShelter = kind === 'shelter';
+
+    // 1. Side-wing ground decks from +/-44 out to +/-78 (joins central deck seamlessly with ZERO z-fighting!)
+    const deckMat = isAsylum ? this.mats.hospGround : (isShelter || isSubway) ? this.mats.hospFloor : this.mats.dockAsphalt;
+    const roadMat = (isShelter || isSubway) ? this.mats.hospFloor : this.mats.road;
+    const wallMat = isSubway ? this.mats.subVault : (isCanals || isShelter || isAsylum) ? this.mats.concrete : this.mats.stone;
+
+    for (const sx of [-62, 62]) {
+      const deck = new THREE.Mesh(new THREE.PlaneGeometry(36, 260), deckMat);
+      deck.rotation.x = -Math.PI / 2;
+      deck.position.set(sx, -0.004, 0);
+      deck.receiveShadow = true;
+      this.root.add(deck);
+      this.shootables.push(deck);
+    }
+    if (isSubway) {
+      // Extend enclosed vaulted ceiling over the new West & East subway service wings!
+      for (const sx of [-62, 62]) {
+        const ceil = new THREE.Mesh(new THREE.PlaneGeometry(36, 248), this.mats.subVault);
+        ceil.rotation.x = Math.PI / 2;
+        ceil.position.set(sx, 5.45, 0);
+        this.root.add(ceil);
+      }
+    }
+
+    // Branching West & East Side Avenues (x = -44 and x = +44) + Wide Cross-Streets connecting wings!
+    const addPath = (w, d, x, z, y) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), roadMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+    addPath(4.8, 240, -44, 0, 0.016);
+    addPath(4.8, 240,  44, 0, 0.016);
+    for (const cz of [96, 51, 2, -49, -95]) {
+      addPath(46, 4.4, -44, cz, 0.024);
+      addPath(46, 4.4,  44, cz, 0.024);
+    }
+
+    // 2. 10 Sprawling Off-Corridor Side-Wing Buildings (x = +/-58 across Sectors 1..5 -> 32 total enterable buildings!)
+    const wingStyle = isAsylum
+      ? { extMat: this.mats.hospWall, floorMat: this.mats.hospFloor, flatRoof: true, stone: true }
+      : isSubway
+      ? { extMat: this.mats.subVault, floorMat: this.mats.hospFloor, flatRoof: true, stone: true }
+      : isShelter
+      ? { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true }
+      : isCanals
+      ? { extMat: this.mats.containerBlue, floorMat: this.mats.concrete, flatRoof: true, stone: true }
+      : { extMat: this.mats.stone, floorMat: this.mats.floor, flatRoof: true, stone: true };
+    const altStyle = isAsylum
+      ? { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true }
+      : { extMat: this.mats.plaster, floorMat: this.mats.floor, flatRoof: true, stone: false };
+
+    const names = isAsylum
+      ? [
+          'WEST PADDED CELLS', 'EAST SHOCK THERAPY', 'WEST HYDROTHERAPY', 'EAST STAFF QUARTERS',
+          'WEST AUTOPSY BAY', 'EAST SEDATIVE STORE', 'WEST ISOLATION CELL', 'EAST CREMATORIUM',
+          'WEST GUARDHOUSE', 'EAST HELIPAD SHED'
+        ]
+      : isSubway
+      ? [
+          'WEST SERVICE TUNNEL', 'EAST TICKET VAULT', 'WEST GENERATOR GALLERY', 'EAST RELAY ANNEX',
+          'WEST REPAIR BAY B', 'EAST TRANSIT LOCKER', 'WEST CATACOMB CRYPT', 'EAST VENTILATION LAB',
+          'WEST EXIT SHAFT', 'EAST RESCUE CACHE'
+        ]
+      : isCanals
+      ? [
+          'WEST BARGE DOCK', 'EAST SLUICE WORKSHOP', 'WEST PUMP ANNEX', 'EAST FLOOD CONTROL',
+          'WEST CANAL WAREHOUSE', 'EAST HARBOR GARAGE', 'WEST DAM STORAGE', 'EAST LEVEE STATION',
+          'WEST PIER BOATHOUSE', 'EAST COAST GUARD SHED'
+        ]
+      : [
+          'WEST ALLEY APARTMENT', 'EAST SIDE GARAGE', 'WEST COURTYARD BAR', 'EAST MEDICAL ANNEX',
+          'WEST BACKSTREET SHOP', 'EAST POLICE ANNEX', 'WEST MILL WAREHOUSE', 'EAST ARMORY DEPOT',
+          'WEST EVAC BARRACKS', 'EAST RESCUE HANGAR'
+        ];
+
+    const wingSpecs = [
+      { id: 's1_ow', x: -58, z:  96, doorSide: 'E', lightType: 'red' },
+      { id: 's1_oe', x:  58, z:  96, doorSide: 'W', lightType: 'none' },
+      { id: 's2_ow', x: -58, z:  51, doorSide: 'E', lightType: 'warm' },
+      { id: 's2_oe', x:  58, z:  51, doorSide: 'W', lightType: 'clinic' },
+      { id: 's3_ow', x: -58, z:   2, doorSide: 'E', lightType: 'none' },
+      { id: 's3_oe', x:  58, z:   2, doorSide: 'W', lightType: 'red' },
+      { id: 's4_ow', x: -58, z: -49, doorSide: 'E', lightType: 'clinic' },
+      { id: 's4_oe', x:  58, z: -49, doorSide: 'W', lightType: 'warm' },
+      { id: 's5_ow', x: -58, z: -95, doorSide: 'E', lightType: 'none' },
+      { id: 's5_oe', x:  58, z: -95, doorSide: 'W', lightType: 'red' }
+    ];
+    for (let i = 0; i < wingSpecs.length; i++) {
+      const s = wingSpecs[i];
+      const st = (i % 2 === 0) ? wingStyle : altStyle;
+      this._buildHouse({
+        ...st, id: s.id, name: names[i],
+        x: s.x, z: s.z, w: 11.2, d: 9.4, h: 4.2,
+        doorSide: s.doorSide, lightType: s.lightType
+      });
+    }
+
+    // Jumpable Tactical Cover Crates & Barricades along the West/East Side Avenues (strictly clear of doors!)
+    for (const cz of [84, 38, -10, -62, -108]) {
+      this._addBox(1.5, 0.95, 1.5, -40.5, 0.475, cz, this.mats.darkWood, true, true, true);
+      this._addBox(1.5, 0.95, 1.5,  40.5, 0.475, cz, this.mats.darkWood, true, true, true);
+    }
+
+    // 3. Sealed Wide Outer Perimeter Walls enclosing [-76, +76] x [-122, +122]
+    const wH = isSubway || isShelter ? 5.8 : 6.2;
     for (let z = -122; z <= 122; z += 12) {
       const seg = Math.min(12, 122 - z + 6);
-      this._addBox(0.7, 5.8, seg, -44, 2.9, z, this.mats.subVault, true, true);
-      this._addBox(0.7, 5.8, seg,  44, 2.9, z, this.mats.subVault, true, true);
+      this._addBox(0.7, wH, seg, -76, wH / 2, z, wallMat, true, true);
+      this._addBox(0.7, wH, seg,  76, wH / 2, z, wallMat, true, true);
     }
-    for (let x = -44; x <= 44; x += 12) {
-      const seg = Math.min(12, 44 - x + 6);
-      this._addBox(seg, 5.8, 0.7, x, 2.9, -122, this.mats.subVault, true, true);
-      this._addBox(seg, 5.8, 0.7, x, 2.9,  122, this.mats.subVault, true, true);
+    for (let x = -76; x <= 76; x += 12) {
+      const seg = Math.min(12, 76 - x + 6);
+      this._addBox(seg, wH, 0.7, x, wH / 2, -122, wallMat, true, true);
+      this._addBox(seg, wH, 0.7, x, wH / 2,  122, wallMat, true, true);
     }
+  }
+
+  // =========================================================================
+  // NEW SCARY MAP #3: NMO: ABANDONED ASYLUM (152m x 244m, 32 Wards, Sunken Morgue!)
+  // =========================================================================
+  _buildNmoAsylumMap() {
+    const addDeck = (w, d, x, z, y, mat = this.mats.hospGround) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+      this.shootables.push(m);
+    };
+    // Raised Ward Wings at y = 0 leaving central [-5.0, +5.0] open for the Sunken Basement Morgue Corridor (-2.0m)!
+    addDeck(46, 260, -28.0, 0, 0, this.mats.hospGround);
+    addDeck(46, 260,  28.0, 0, 0, this.mats.hospGround);
+    addDeck(10.4, 24, 0,  118, 0, this.mats.hospFloor);
+    addDeck(10.4, 24, 0, -114, 0, this.mats.hospFloor);
+
+    // Sunken Blood-Stained Basement Morgue Corridor (y = -2.0m) + Red Emergency Strobes!
+    const morgueFloor = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 208), this.mats.hospFloor);
+    morgueFloor.rotation.x = -Math.PI / 2;
+    morgueFloor.position.set(0, -2.0, 2);
+    morgueFloor.receiveShadow = true;
+    this.root.add(morgueFloor);
+    this.shootables.push(morgueFloor);
+
+    // Overhead Asylum Concrete Corridor Arches + Eerie Crimson Ward Lights
+    for (let rz = -110; rz <= 110; rz += 14) {
+      this._addBox(12.2, 0.55, 0.8, 0, 4.95, rz, this.mats.concrete, false, true, false);
+      if (Math.abs(rz) % 28 === 14) {
+        this._addVirtualLight(0xff1e18, 3.2, 16, 1.8, 0, 4.35, rz);
+      }
+    }
+
+    this._addElevationZone(-5.0, 5.0, -100, 100, -2.0, -2.0, 'flat', 'BASEMENT MORGUE CORRIDOR — LEVEL B1');
+    this._addWalkRamp(-4.0, 4.0, 100, 107, -2.0, 0, 'z', 'MORGUE ENTRY RAMP');
+    this._addWalkRamp(-4.0, 4.0, -103, -96, 0, -2.0, 'z', 'COURTYARD EXIT RAMP');
+
+    const rampZs = [96, 51, 2, -49, -86];
+    let curZ = -103;
+    for (const rz of rampZs.slice().sort((a, b) => a - b)) {
+      if (rz - 4.2 > curZ) {
+        const len = (rz - 4.2) - curZ;
+        const mid = (curZ + (rz - 4.2)) * 0.5;
+        this._addBox(0.45, 2.25, len, -5.05, -0.95, mid, this.mats.concrete, true, true);
+        this._addBox(0.45, 2.25, len,  5.05, -0.95, mid, this.mats.concrete, true, true);
+      }
+      this._addWalkRamp(-7.8, -2.8, rz - 3.6, rz + 3.6, 0, -2.0, 'x', 'WEST WARD STAIRS');
+      this._addWalkRamp( 2.8,  7.8, rz - 3.6, rz + 3.6, -2.0, 0, 'x', 'EAST WARD STAIRS');
+      curZ = rz + 4.2;
+    }
+    if (107 > curZ) {
+      const len = 107 - curZ;
+      const mid = (curZ + 107) * 0.5;
+      this._addBox(0.45, 2.25, len, -5.05, -0.95, mid, this.mats.concrete, true, true);
+      this._addBox(0.45, 2.25, len,  5.05, -0.95, mid, this.mats.concrete, true, true);
+    }
+
+    const aW = { extMat: this.mats.hospWall, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const aC = { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const aS = { extMat: this.mats.stone,    floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+
+    this._buildHouse({ ...aW, id: 's1_w1', name: 'INTAKE RECEPTION WARD',   x: -15.5, z: 105, w: 10.2, d: 9.0, h: 4.1, doorSide: 'E', lightType: 'red', graffiti: ['KEYRING', 'LOCKDOWN'] });
+    this._buildHouse({ ...aC, id: 's1_e1', name: 'PATIENT ADMISSIONS',      x:  15.5, z: 105, w: 10.2, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none', graffiti: ['THEY SCREAM', 'AT NIGHT'] });
+    this._buildHouse({ ...aS, id: 's1_w2', name: 'SEDATIVE DISPENSARY',     x: -15.5, z:  86, w: 10.2, d: 9.0, h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...aW, id: 's1_e2', name: 'ORDERLY LOCKER ROOM',     x:  15.5, z:  86, w: 10.2, d: 9.0, h: 4.0, doorSide: 'W', lightType: 'none' });
+
+    this._buildHouse({ ...aW, id: 's2_w1', name: 'WARD B — PADDED CELLS',   x: -15.8, z:  62, w: 10.8, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'red', graffiti: ['3 FUSES', 'BASEMENT'] });
+    this._buildHouse({ ...aC, id: 's2_e1', name: 'OBSERVATION GALLERY',     x:  15.8, z:  62, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'clinic' });
+    this._buildHouse({ ...aS, id: 's2_w2', name: 'HYDROTHERAPY TANKS',      x: -15.8, z:  40, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...aW, id: 's2_e2', name: 'BASEMENT BREAKER VAULT',  x:  15.8, z:  40, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
+
+    this._buildHouse({ ...aC, id: 's3_w1', name: 'ELECTROSHOCK THEATER',    x: -15.8, z:  14, w: 11.0, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'red', graffiti: ['SHEARS', 'INSIDE'] });
+    this._buildHouse({ ...aW, id: 's3_e1', name: 'LOBOTOMY PREP SUITE',     x:  15.8, z:  14, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...aS, id: 's3_w2', name: 'PATHOLOGY AUTOPSY BAY',   x: -15.8, z:  -9, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...aC, id: 's3_e2', name: 'COLD STORAGE MORGUE',     x:  15.8, z:  -9, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
+
+    this._buildHouse({ ...aW, id: 's4_w1', name: 'MAXIMUM ISOLATION A',     x: -15.8, z: -33, w: 10.8, d: 9.0, h: 4.3, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...aC, id: 's4_e1', name: 'WARDEN ARCHIVE OFFICE',   x:  15.8, z: -33, w: 10.6, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'clinic' });
+    this._buildHouse({ ...aS, id: 's4_w2', name: 'BOILER & FURNACE ROOM',   x: -15.8, z: -49, w: 11.0, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'warm', graffiti: ['CHARGE #1', 'BOILER'] });
+    this._buildHouse({ ...aW, id: 's4_e2', name: 'CREMATORIUM ANNEX',       x:  15.8, z: -49, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
+    this._buildHouse({ ...aC, id: 's4_w3', name: 'SOLITARY CELLBLOCK D',    x: -15.8, z: -64, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...aS, id: 's4_e3', name: 'SECURITY DEMOLITION BAY', x:  15.8, z: -64, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'warm', graffiti: ['CHARGE #2', 'GATE'] });
+
+    this._buildHouse({ ...aW, id: 's5_w1', name: 'COURTYARD WATCHROOM',     x: -16.2, z: -86, w: 10.8, d: 9.4, h: 4.4, doorSide: 'E', lightType: 'clinic' });
+    this._buildHouse({ ...aC, id: 's5_e1', name: 'EVACUATION TRIAGE TENT',  x:  16.2, z: -86, w: 10.8, d: 9.4, h: 4.4, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...aS, id: 's5_w2', name: 'NORTH ASYLUM GATEHOUSE',  x: -16.2, z: -104, w: 10.6, d: 9.2, h: 4.4, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...aW, id: 's5_e2', name: 'HELIPAD SUPPLY BUNKER',   x:  16.2, z: -104, w: 10.6, d: 9.2, h: 4.4, doorSide: 'W', lightType: 'none' });
+
+    this._addNmoSectorDivider( 74, 'nmo_gate_1', 'CELLBLOCK IRON GATE A', 'swing', 'chain', true, -2.1);
+    this._addNmoSectorDivider( 26, 'nmo_gate_2', 'MORGUE SECURITY SHUTTER B', 'slide_up', 'shutter', false, -2.1);
+    this._addNmoSectorDivider(-22, 'nmo_gate_3', 'ISOLATION LOCKDOWN GATE C', 'swing', 'chain', true, -2.1);
+    this._addNmoSectorDivider(-74, 'nmo_gate_4', 'BARRICADED COURTYARD GATE', 'breach', 'barricade', true, -2.1);
+
+    this._buildNmoSharedGenAndExtract('POWER BASEMENT BREAKER', 'FIRE HELIPAD FLARE (70s)', true);
+
+    this._addHospitalGurney(-3.0, 108.5, 0.25);
+    this._addHospitalGurney( 3.0, -108.0, -0.3);
+    this._addSandbagWall(-4.2, -101.0, 4, false);
+    this._addSandbagWall( 4.2, -101.0, 4, false);
+    this._buildNmoSideWings('asylum');
+  }
+
+  // =========================================================================
+  // NEW SCARY MAP #1: BLACKWOOD ASYLUM (288m x 288m, 37 Dark Psychiatric Wards!)
+  // =========================================================================
+  _buildAsylumMap() {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.hospGround);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.root.add(ground);
+    this.shootables.push(ground);
+
+    const addLane = (w, d, x, z, y) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.mats.hospFloor);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+    addLane(4.8, 184, 0, 0, 0.016);
+    addLane(184, 4.8, 0, 0, 0.024);
+    for (const o of [-40, 40, -84, 84]) {
+      addLane(4.0, 180, o, 0, 0.016);
+      addLane(180, 4.0, 0, o, 0.024);
+    }
+
+    const aw = { extMat: this.mats.hospWall, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const sw = { extMat: this.mats.stone,    floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const cw = { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+
+    this._buildHouse({ ...aw, id: 'cottage',     name: 'ADMISSIONS WARD',      x: -10.5, z: -13,   w: 9.6,  d: 8.6,  h: 3.9, doorSide: 'E', lightType: 'red', graffiti: ['DO NOT', 'UNLOCK'] });
+    this._buildHouse({ ...sw, id: 'millers',     name: 'PADDED CELLBLOCK A',   x: -28.5, z:  -4,   w: 9.8,  d: 8.8,  h: 4.0, doorSide: 'E', lightType: 'none', graffiti: ['HELP US', 'PLEASE'] });
+    this._buildHouse({ ...aw, id: 'store',       name: 'SEDATIVE PHARMACY',    x: -10.8, z:   9.5, w: 9.8,  d: 8.6,  h: 3.8, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...cw, id: 'cabin',       name: 'SHOCK THERAPY ROOM',   x: -14.5, z:  26,   w: 9.2,  d: 8.0,  h: 3.8, doorSide: 'N', lightType: 'red' });
+    this._buildHouse({ ...aw, id: 'clinic',      name: 'WARDEN OFFICE',        x:  11.2, z: -12.5, w: 10.4, d: 8.8,  h: 4.0, doorSide: 'W', lightType: 'clinic', graffiti: ['LOCKDOWN', 'FAILED'] });
+    this._buildHouse({ ...cw, id: 'redshack',    name: 'BLOOD MORGUE ANNEX',   x:  10.6, z:   9.2, w: 8.8,  d: 8.0,  h: 3.8, doorSide: 'W', lightType: 'red', graffiti: ['NO PULSE', 'STILL WALK'] });
+    this._buildHouse({ ...sw, id: 'se_house',    name: 'PATIENT DORMITORY B',  x:  15.5, z:  26,   w: 9.8,  d: 8.4,  h: 3.9, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...sw, id: 'barn',        name: 'LOBOTOMY THEATER',     x:   0,   z: -30,   w: 12.2, d: 9.4,  h: 4.4, doorSide: 'S', lightType: 'red' });
+    this._buildHouse({ ...sw, id: 'chapel',      name: 'ASYLUM CHAPEL',        x:  27.5, z: -27,   w: 11.2, d: 12.0, h: 4.6, doorSide: 'W', lightType: 'candle', graffiti: ['FORSAKEN', 'SOULS'] });
+
+    this._buildHouse({ ...aw, id: 'motel',       name: 'ORDERLY BARRACKS',     x: -31,   z:  13.5, w: 11.4, d: 9.2,  h: 3.9, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...cw, id: 'safehouse',   name: 'SECURITY WATCHPOST',   x: -31,   z:  48.5, w: 10.6, d: 9.0,  h: 3.8, doorSide: 'N', lightType: 'warm' });
+    this._buildHouse({ ...cw, id: 'precinct',    name: 'RIOT CONTROL GARAGE',  x: -49.5, z: -26.5, w: 12.0, d: 10.2, h: 4.2, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...sw, id: 'garage',      name: 'COAL BOILER HOUSE',    x: -51,   z:  15,   w: 11.2, d: 10.0, h: 4.3, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...aw, id: 'pharmacy',    name: 'SPECIMEN ARCHIVE',     x:  31,   z:  -9.5, w: 9.8,  d: 8.6,  h: 3.8, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...cw, id: 'warehouse',   name: 'BODY STORAGE VAULT',   x:  49.5, z:  16.5, w: 12.8, d: 11.0, h: 4.5, doorSide: 'W', lightType: 'red' });
+    this._buildHouse({ ...sw, id: 'school',      name: 'DIRECTOR MANOR',       x: -14,   z: -51,   w: 13.0, d: 9.8,  h: 4.3, doorSide: 'S', lightType: 'none' });
+    this._buildHouse({ ...aw, id: 'apartments',  name: 'SOLITARY WING C',      x:  32,   z:  49,   w: 11.4, d: 9.6,  h: 4.2, doorSide: 'N', lightType: 'red' });
+
+    this._buildHouse({ ...cw, id: 'firestation', name: 'SOUTH GUARD TOWER',    x: -76,   z: -26,   w: 12.2, d: 10.6, h: 4.3, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...sw, id: 'lumbermill',  name: 'MAXIMUM SECURITY D',   x:  24,   z: -77,   w: 13.4, d: 10.4, h: 4.3, doorSide: 'S', lightType: 'none' });
+    this._buildHouse({ ...aw, id: 'postoffice',  name: 'PATIENT RECORDS HALL', x: -76,   z:  24,   w: 11.4, d: 9.8,  h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...aw, id: 'diner',       name: 'MESS HALL & KITCHEN',  x:  76,   z: -24,   w: 11.8, d: 9.8,  h: 4.0, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...cw, id: 'waterworks',  name: 'HYDROTHERAPY PUMP',    x:  76,   z:  26,   w: 12.4, d: 10.4, h: 4.4, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...sw, id: 'funeralhome', name: 'ASYLUM CREMATORIUM',   x: -24,   z: -77,   w: 12.0, d: 10.2, h: 4.4, doorSide: 'S', lightType: 'candle' });
+    this._buildHouse({ ...aw, id: 'hardware',    name: 'LAUNDRY & LINENS',     x: -24,   z:  77,   w: 12.2, d: 10.0, h: 4.1, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...cw, id: 'busdepot',    name: 'PATIENT TRANSPORT BAY',x:  24,   z:  77,   w: 13.0, d: 10.2, h: 4.5, doorSide: 'N', lightType: 'red' });
+
+    this._buildSubstationAndTower();
+
+    // Jumpable Medical Gurneys, Crates, Ambulances & Bloody Red Emergency Lights across Asylum Grounds!
+    this._addHospitalGurney(-3.5, -2.5, 0.4);
+    this._addHospitalGurney( 4.2, 16.5, -0.35);
+    this._addHospitalGurney(-22, -22, 0.2);
+    this._addHospitalGurney( 22,  22, -0.2);
+    this._addWreckedVehicle(-18, -38, false, 'ambulance');
+    this._addWreckedVehicle( 18,  38, false, 'ambulance');
+    this._addWreckedVehicle(-62,   0, true,  'police');
+    this._addWreckedVehicle( 62,   0, true,  'ambulance');
+    for (const [cx, cz] of [[-4.5, 6], [4.5, -6], [-40, 22], [40, -22], [0, 58], [0, -58]]) {
+      this._addBox(1.45, 0.95, 1.45, cx, 0.475, cz, this.mats.darkWood, true, true, true);
+    }
+    for (const [lx, lz] of [[0, -14], [0, 14], [-40, -40], [40, 40]]) {
+      this._addVirtualLight(0xff1e16, 2.8, 14, 1.8, lx, 3.8, lz);
+    }
+    this.sparkLight = this._addVirtualLight(0x88ccff, 0, 14, 1.8, -14.5, 4.2, 26);
+  }
+
+  // =========================================================================
+  // NEW SCARY MAP #2: CURSED CEMETERY & CRYPT (288m x 288m, 37 Gothic Crypts!)
+  // =========================================================================
+  _buildCatacombsMap() {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(250, 250), this.mats.ground);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.root.add(ground);
+    this.shootables.push(ground);
+
+    // Winding Stone Cemetery Footpaths & Cobblestone Rings (non-linear exploration!)
+    const addPath = (w, d, x, z, y) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.mats.road);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+    addPath(4.2, 184, 0, 0, 0.016);
+    addPath(184, 4.2, 0, 0, 0.024);
+    for (const o of [-38, 38, -82, 82]) {
+      addPath(3.6, 176, o, 0, 0.016);
+      addPath(176, 3.6, 0, o, 0.024);
+    }
+
+    const st = { extMat: this.mats.stone,   floorMat: this.mats.concrete, flatRoof: false, stone: true };
+    const ct = { extMat: this.mats.concrete,floorMat: this.mats.concrete, flatRoof: true,  stone: true };
+    const wd = { extMat: this.mats.woodExt, floorMat: this.mats.floor,    flatRoof: false, stone: false };
+
+    this._buildHouse({ ...st, id: 'cottage',     name: 'BLACKWOOD FAMILY CRYPT', x: -10.5, z: -13,   w: 9.6,  d: 8.6,  h: 4.1, doorSide: 'E', lightType: 'candle', graffiti: ['DO NOT', 'DISTURB'] });
+    this._buildHouse({ ...st, id: 'millers',     name: 'SUNKEN OSSUARY TOMB',    x: -28.5, z:  -4,   w: 9.8,  d: 8.8,  h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...wd, id: 'store',       name: 'CARETAKER SHED',         x: -10.8, z:   9.5, w: 9.8,  d: 8.6,  h: 3.7, doorSide: 'E', lightType: 'warm' });
+    this._buildHouse({ ...st, id: 'cabin',       name: 'GRAVEDIGGER HUT',        x: -14.5, z:  26,   w: 9.2,  d: 8.0,  h: 3.8, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...st, id: 'clinic',      name: 'MORTUARY PREP HOUSE',    x:  11.2, z: -12.5, w: 10.4, d: 8.8,  h: 4.0, doorSide: 'W', lightType: 'candle' });
+    this._buildHouse({ ...ct, id: 'redshack',    name: 'PLAGUE PIT VAULT',       x:  10.6, z:   9.2, w: 8.8,  d: 8.0,  h: 3.8, doorSide: 'W', lightType: 'red', graffiti: ['THE DEAD', 'AWAKEN'] });
+    this._buildHouse({ ...st, id: 'se_house',    name: 'ASHFORD MAUSOLEUM',      x:  15.5, z:  26,   w: 9.8,  d: 8.4,  h: 4.1, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...st, id: 'barn',        name: 'RUINED ABBEY NAVE',      x:   0,   z: -30,   w: 12.2, d: 9.4,  h: 4.8, doorSide: 'S', lightType: 'candle' });
+    this._buildHouse({ ...st, id: 'chapel',      name: 'CURSED BELL CATHEDRAL',  x:  27.5, z: -27,   w: 11.2, d: 12.0, h: 5.2, doorSide: 'W', lightType: 'candle' });
+
+    this._buildHouse({ ...st, id: 'motel',       name: 'EAST CATACOMB CRYPT',    x: -31,   z:  13.5, w: 11.4, d: 9.2,  h: 4.0, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...wd, id: 'safehouse',   name: 'RECTORY SAFEHOUSE',      x: -31,   z:  48.5, w: 10.6, d: 9.0,  h: 3.9, doorSide: 'N', lightType: 'warm' });
+    this._buildHouse({ ...st, id: 'precinct',    name: 'KNIGHTS TOMB HALL',      x: -49.5, z: -26.5, w: 12.0, d: 10.2, h: 4.4, doorSide: 'E', lightType: 'candle' });
+    this._buildHouse({ ...ct, id: 'garage',      name: 'OLD CREMATORIUM KILN',   x: -51,   z:  15,   w: 11.2, d: 10.0, h: 4.3, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...st, id: 'pharmacy',    name: 'EMBALMING CHAMBER',      x:  31,   z:  -9.5, w: 9.8,  d: 8.6,  h: 3.9, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...st, id: 'warehouse',   name: 'BONE RELIQUARY HALL',    x:  49.5, z:  16.5, w: 12.8, d: 11.0, h: 4.5, doorSide: 'W', lightType: 'candle' });
+    this._buildHouse({ ...st, id: 'school',      name: 'MONASTERY LIBRARY',      x: -14,   z: -51,   w: 13.0, d: 9.8,  h: 4.4, doorSide: 'S', lightType: 'none' });
+    this._buildHouse({ ...st, id: 'apartments',  name: 'HOLLOWBONE CRYPT II',    x:  32,   z:  49,   w: 11.4, d: 9.6,  h: 4.2, doorSide: 'N', lightType: 'none' });
+
+    this._buildHouse({ ...st, id: 'firestation', name: 'WEST WATCHMAUSOLEUM',    x: -76,   z: -26,   w: 12.2, d: 10.6, h: 4.4, doorSide: 'E', lightType: 'candle' });
+    this._buildHouse({ ...st, id: 'lumbermill',  name: 'NORTH SEPULCHER',        x:  24,   z: -77,   w: 13.4, d: 10.4, h: 4.4, doorSide: 'S', lightType: 'none' });
+    this._buildHouse({ ...wd, id: 'postoffice',  name: 'GRAVEYARD ARCHIVES',     x: -76,   z:  24,   w: 11.4, d: 9.8,  h: 3.9, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...st, id: 'diner',       name: 'OLD PARISH HALL',        x:  76,   z: -24,   w: 11.8, d: 9.8,  h: 4.1, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...ct, id: 'waterworks',  name: 'WELLHOUSE & CISTERN',    x:  76,   z:  26,   w: 12.4, d: 10.4, h: 4.4, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...st, id: 'funeralhome', name: 'GOTHIC FUNERAL PARLOR',  x: -24,   z: -77,   w: 12.0, d: 10.2, h: 4.5, doorSide: 'S', lightType: 'candle' });
+    this._buildHouse({ ...wd, id: 'hardware',    name: 'COFFIN MAKER WORKSHOP',  x: -24,   z:  77,   w: 12.2, d: 10.0, h: 4.0, doorSide: 'N', lightType: 'none' });
+    this._buildHouse({ ...st, id: 'busdepot',    name: 'HEARSE CARRIAGE BARN',   x:  24,   z:  77,   w: 13.0, d: 10.2, h: 4.4, doorSide: 'N', lightType: 'candle' });
+
+    this._buildSubstationAndTower();
+
+    // Jumpable Stone Sarcophagi, Tombstones, Twisted Dead Trees & Ghostly Cyan/Amber Grave Lanterns!
+    const tombSpots = [
+      [-4.2, -5.0], [4.2, -5.0], [-4.2, 16.0], [4.2, 16.0],
+      [-21, -22], [21, 16], [-21, 36], [21, -40],
+      [-60, -10], [60, 10], [-60, 42], [60, -42],
+      [0, 56], [0, -56], [-42, -58], [42, 58]
+    ];
+    for (const [gx, gz] of tombSpots) {
+      // Jumpable stone sarcophagus base (height 0.92m!) + headstone slab
+      this._addBox(1.5, 0.92, 2.2, gx, 0.46, gz, this.mats.stone, true, true, true);
+      this._addBox(1.1, 1.35, 0.24, gx, 0.68, gz - 1.0, this.mats.stone, false, true, true);
+    }
+    for (const [tx, tz] of [[-19, 0], [19, 0], [-60, -48], [60, 48], [-64, 62], [64, -62], [-96, -12], [96, 12]]) {
+      this._buildOrganicTree(tx, tz, 1.25);
+    }
+    for (const [lx, lz] of [[0, -18], [0, 22], [-38, -38], [38, 38]]) {
+      this._addVirtualLight(0x44d8ff, 2.1, 13, 1.8, lx, 2.8, lz);
+    }
+    this.sparkLight = this._addVirtualLight(0x55e0ff, 0, 14, 1.8, 0, 3.8, -18);
   }
 
   _buildNmoPickups() {
@@ -3018,16 +3397,18 @@ export class BlackoutVillage {
     const isShelter = this.mapId === 'nmo_shelter';
     const isCanals = this.mapId === 'nmo_canals';
     const isSubway = this.mapId === 'nmo_subway';
+    const isAsylum = this.mapId === 'nmo_asylum';
 
     const addPk = (id, kind, houseId, offset, extra = {}) => {
       const h = byId[houseId];
       if (!h) return;
       const base = offset === 'table' ? h.tablePos.clone() : new THREE.Vector3(h.x + offset[0], offset[1], h.z + offset[2]);
-      const mesh = this._createPickupVisual(extra.visual || kind, extra.weaponId);
+      const mesh = this._createPickupVisual(extra.visual || kind, extra.weaponId, extra.backpackLevel || 2);
       mesh.position.copy(base);
       this.root.add(mesh);
       this.pickups.push({
         id, kind, weaponId: extra.weaponId || null,
+        backpackLevel: extra.backpackLevel || 0,
         missionOnly: null,
         label: extra.label || kind.toUpperCase(),
         houseName: h.name, pos: base, mesh, collected: false, active: true
@@ -3035,25 +3416,25 @@ export class BlackoutVillage {
     };
 
     // === CHAINED 7-STAGE NMRiH OBJECTIVE TOOLS & PARTS (Sectors 1 -> 2 -> 3 -> 4 -> 5) ===
-    const t1Label = isShelter ? 'SECURITY OVERRIDE KEYCARD' : isCanals ? 'SLUICE VALVE WRENCH' : isSubway ? 'METRO MASTER KEYCARD' : 'HEAVY BOLT CUTTERS';
-    const pLabel  = isShelter ? 'REACTOR FUSE PACK' : isCanals ? 'PUMP BATTERY PACK' : isSubway ? 'THIRD-RAIL POWER CELL' : 'GASOLINE CAN';
-    const t2Label = isShelter ? 'SUB-LEVEL OVERRIDE MODULE' : isCanals ? 'HEAVY BOLT BREAKERS' : isSubway ? 'HYDRAULIC TUNNEL CUTTER' : 'HYDRAULIC BREACH JAWS';
-    const bLabel  = (isShelter || isSubway) ? 'ACETYLENE WELDING TANK' : isCanals ? 'C4 DAM CHARGE' : 'C4 DETONATOR CORE';
+    const t1Label = isShelter ? 'SECURITY OVERRIDE KEYCARD' : isCanals ? 'SLUICE VALVE WRENCH' : isSubway ? 'METRO MASTER KEYCARD' : isAsylum ? 'WARDEN MASTER KEYRING' : 'HEAVY BOLT CUTTERS';
+    const pLabel  = isShelter ? 'REACTOR FUSE PACK' : isCanals ? 'PUMP BATTERY PACK' : isSubway ? 'THIRD-RAIL POWER CELL' : isAsylum ? 'ASYLUM FUSE CARTRIDGE' : 'GASOLINE CAN';
+    const t2Label = isShelter ? 'SUB-LEVEL OVERRIDE MODULE' : isCanals ? 'HEAVY BOLT BREAKERS' : isSubway ? 'HYDRAULIC TUNNEL CUTTER' : isAsylum ? 'SURGICAL BOLT SHEARS' : 'HYDRAULIC BREACH JAWS';
+    const bLabel  = (isShelter || isSubway) ? 'ACETYLENE WELDING TANK' : isCanals ? 'C4 DAM CHARGE' : isAsylum ? 'BREACHING CHARGE PACK' : 'C4 DETONATOR CORE';
 
     addPk('nmo_tool_1', 'nmo_tool_1', 's1_w1', [1.8, 0.36, 1.8], {
-      visual: (isShelter || isSubway) ? 'dogtag' : 'nmo_cutters',
+      visual: (isShelter || isSubway || isAsylum) ? 'dogtag' : 'nmo_cutters',
       label: t1Label
     });
     addPk('nmo_part_1', 'nmo_part', 's2_w1', [1.8, 0.36, -1.8], {
-      visual: (isShelter || isSubway || isCanals) ? 'fuse' : 'nmo_fuel',
+      visual: (isShelter || isSubway || isCanals || isAsylum) ? 'fuse' : 'nmo_fuel',
       label: `${pLabel} #1`
     });
     addPk('nmo_part_2', 'nmo_part', 's2_e1', [-1.8, 0.36, 1.8], {
-      visual: (isShelter || isSubway || isCanals) ? 'fuse' : 'nmo_fuel',
+      visual: (isShelter || isSubway || isCanals || isAsylum) ? 'fuse' : 'nmo_fuel',
       label: `${pLabel} #2`
     });
     addPk('nmo_part_3', 'nmo_part', 's2_w2', [1.8, 0.36, 1.8], {
-      visual: (isShelter || isSubway || isCanals) ? 'fuse' : 'nmo_fuel',
+      visual: (isShelter || isSubway || isCanals || isAsylum) ? 'fuse' : 'nmo_fuel',
       label: `${pLabel} #3`
     });
     addPk('nmo_tool_2', 'nmo_tool_2', 's3_w1', [1.8, 0.36, 1.8], {
@@ -3069,26 +3450,38 @@ export class BlackoutVillage {
       label: `${bLabel} #2`
     });
 
-    // === PROGRESSIVE SCAVENGEABLE ARSENAL ACROSS ALL 5 SECTORS ===
+    // === PROGRESSIVE SCAVENGEABLE ARSENAL ACROSS ALL 5 SECTORS + WIDE SIDE-WINGS ===
     addPk('nmo_wpn_axe',     'weapon', 's1_w1', 'table', { weaponId: 'fireaxe', label: 'HEAVY FIRE AXE' });
     addPk('nmo_wpn_shotgun', 'weapon', 's1_e1', 'table', { weaponId: 'shotgun', label: 'M870 PUMP SHOTGUN' });
     addPk('nmo_wpn_smg',     'weapon', 's1_w2', 'table', { weaponId: 'smg',     label: 'MP5A3 SMG' });
     addPk('nmo_wpn_rev',     'weapon', 's1_e2', 'table', { weaponId: 'revolver', label: '.357 PYTHON MAGNUM' });
+    addPk('nmo_wpn_mach',    'weapon', 's1_ow', 'table', { weaponId: 'machete', label: 'KUKRI COMBAT MACHETE' });
+    addPk('nmo_wpn_g19',     'weapon', 's1_oe', 'table', { weaponId: 'glock19', label: 'GLOCK 19 TACTICAL' });
 
     addPk('nmo_wpn_ump',     'weapon', 's2_w1', 'table', { weaponId: 'ump45',   label: 'UMP-45 TACTICAL SMG' });
     addPk('nmo_wpn_m4a1',    'weapon', 's2_w2', 'table', { weaponId: 'm4a1',    label: 'M4A1 SOPMOD CARBINE' });
     addPk('nmo_wpn_spas',    'weapon', 's2_e2', 'table', { weaponId: 'spas12',  label: 'SPAS-12 COMBAT SHOTGUN' });
+    addPk('nmo_wpn_mp7',     'weapon', 's2_ow', 'table', { weaponId: 'mp7',     label: 'HK MP7A1 PDW' });
 
     addPk('nmo_wpn_rifle',   'weapon', 's3_w1', 'table', { weaponId: 'rifle',   label: 'AK-74M CARBINE' });
     addPk('nmo_wpn_vector',  'weapon', 's3_e1', 'table', { weaponId: 'vector',  label: 'KRISS VECTOR .45' });
     addPk('nmo_wpn_deagle',  'weapon', 's3_w2', 'table', { weaponId: 'deagle',  label: 'DESERT EAGLE .50 AE' });
+    addPk('nmo_wpn_p90',     'weapon', 's3_ow', 'table', { weaponId: 'p90',     label: 'FN P90 5.7MM PDW' });
+    addPk('nmo_wpn_aa12',    'weapon', 's3_oe', 'table', { weaponId: 'aa12',    label: 'AA-12 AUTO SHOTGUN' });
 
     addPk('nmo_wpn_scar',    'weapon', 's4_w1', 'table', { weaponId: 'scar',    label: 'SCAR-H 7.62 BATTLE RIFLE' });
     addPk('nmo_wpn_m249',    'weapon', 's4_w2', 'table', { weaponId: 'm249',    label: 'M249 SAW LMG' });
     addPk('nmo_wpn_sniper',  'weapon', 's4_e2', 'table', { weaponId: 'sniper',  label: 'M24 HUNTING RIFLE' });
+    addPk('nmo_wpn_rpk',     'weapon', 's4_ow', 'table', { weaponId: 'rpk',     label: 'RPK-74 SQUAD LMG' });
 
     addPk('nmo_wpn_barrett', 'weapon', 's5_w1', 'table', { weaponId: 'barrett', label: 'M82A1 .50 CAL SNIPER' });
     addPk('nmo_wpn_m249_5',  'weapon', 's5_e2', 'table', { weaponId: 'm249',    label: 'M249 SAW LMG' });
+    addPk('nmo_wpn_aa12_5',  'weapon', 's5_ow', 'table', { weaponId: 'aa12',    label: 'AA-12 AUTO SHOTGUN' });
+
+    // === LEVELED BACKPACK UPGRADES (Lv.2 -> Lv.3 -> Lv.4) ===
+    addPk('nmo_bag_lv2', 'backpack', 's1_ow', [1.8, 0.34, -1.6], { backpackLevel: 2, label: 'LV.2 TACTICAL DAYPACK (18 SLOTS)' });
+    addPk('nmo_bag_lv3', 'backpack', 's2_oe', [-1.8, 0.34, 1.6], { backpackLevel: 3, label: 'LV.3 MILITARY RUCKSACK (26 SLOTS)' });
+    addPk('nmo_bag_lv4', 'backpack', 's4_oe', [-1.8, 0.34, 1.6], { backpackLevel: 4, label: 'LV.4 SPEC-OPS HEAVY PACK (36 SLOTS)' });
 
     // === AMMO CRATES & MEDKITS IN EVERY SECTOR ===
     addPk('nmo_ammo_1', 'ammo',   's1_w2', [1.8, 0.30, 1.6],  { label: 'AMMO CRATE' });
@@ -3234,12 +3627,48 @@ export class BlackoutVillage {
         const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.042, 0.42, 10), gunMetal);
         scope.rotation.z = Math.PI / 2; scope.position.set(0.04, 0.14, 0);
         group.add(body, barrel, brake, mag, scope);
+      } else if (weaponId === 'machete') {
+        const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.18, 8), this.mats.metalDark);
+        grip.rotation.z = Math.PI / 2; grip.position.set(-0.20, 0, 0);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.075, 0.012), this.mats.pkDogtag);
+        blade.position.set(0.12, 0.015, 0);
+        group.add(grip, blade);
+      } else if (weaponId === 'glock19' || weaponId === 'pistol') {
+        const slide = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.04), gunMetal);
+        const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.036), this.mats.metalDark);
+        grip.position.set(-0.08, -0.07, 0); grip.rotation.z = 0.2;
+        group.add(slide, grip);
+      } else if (weaponId === 'mp7' || weaponId === 'p90') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.065), this.mats.metalDark);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.18, 8), gunMetal);
+        barrel.rotation.z = Math.PI / 2; barrel.position.set(0.30, 0.01, 0);
+        const topMag = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.05), weaponId === 'p90' ? this.mats.pkAmmoStripe : gunMetal);
+        topMag.position.set(0, weaponId === 'p90' ? 0.07 : -0.10, 0);
+        group.add(body, barrel, topMag);
+      } else if (weaponId === 'aa12' || weaponId === 'rpk') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 0.08), weaponId === 'rpk' ? woodStock : this.mats.metalDark);
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.44, 8), gunMetal);
+        barrel.rotation.z = Math.PI / 2; barrel.position.set(0.50, 0.02, 0);
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.075, 12), this.mats.metalDark);
+        drum.rotation.x = Math.PI / 2; drum.position.set(0.06, -0.12, 0);
+        group.add(body, barrel, drum);
       }
+    } else if (kind === 'backpack') {
+      const lv = arguments[2] || 2;
+      const bodyMat = lv >= 4 ? this.mats.containerOchre : lv === 3 ? this.mats.containerOlive : this.mats.containerBlue;
+      const stripeMat = lv >= 4 ? this.mats.pkAmmoStripe : lv === 3 ? this.mats.pkCross : this.mats.pkFuse;
+      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.46, 0.22), bodyMat);
+      pack.position.y = 0.18;
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.20, 0.08), this.mats.metalDark);
+      pocket.position.set(0, 0.10, 0.14);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.055, 0.23), stripeMat);
+      stripe.position.y = 0.28;
+      group.add(pack, pocket, stripe);
     } else if (kind === 'ammo') {
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.22), this.mats.pkAmmo);
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.045, 0.23), this.mats.pkAmmoStripe);
       group.add(box, stripe);
-    } else if (kind === 'medkit') {
+    } else if (kind === 'medkit' || kind === 'bandage' || kind === 'pills') {
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.26), this.mats.pkMed);
       const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.03, 0.045), this.mats.pkCross);
       const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.03, 0.15), this.mats.pkCross);
@@ -3285,11 +3714,12 @@ export class BlackoutVillage {
     }
 
     const haloColor =
+      kind === 'backpack' ? 0xffd166 :
       kind === 'fuse' || kind === 'nmo_welder' ? 0x38d9ff :
       kind === 'dogtag' ? 0x90d8ff :
       kind === 'relic' || kind === 'nmo_fuel' ? 0xff4028 :
       kind === 'blackbox' || kind === 'nmo_cutters' ? 0xffa828 :
-      kind === 'medkit' ? 0x44ff77 :
+      kind === 'medkit' || kind === 'bandage' || kind === 'pills' ? 0x44ff77 :
       kind === 'ammo' ? 0xffb844 : 0xffe49c;
     if (!this._haloMats[haloColor]) {
       this._haloMats[haloColor] = new THREE.MeshBasicMaterial({ color: haloColor, transparent: true, opacity: 0.32 });
@@ -3301,6 +3731,26 @@ export class BlackoutVillage {
     return group;
   }
 
+  spawnDroppedPickup(kind, x, y, z, extra = {}) {
+    const id = 'drop_' + Date.now() + '_' + Math.floor(Math.random() * 9999);
+    const floorY = typeof this.getSupportY === 'function' ? this.getSupportY(x, z, y, 0.25) : this.getGroundY(x, z);
+    const base = new THREE.Vector3(x, floorY + 0.28, z);
+    const mesh = this._createPickupVisual(kind, extra.weaponId, extra.backpackLevel || 2);
+    mesh.position.copy(base);
+    this.root.add(mesh);
+    const pk = {
+      id, kind,
+      weaponId: extra.weaponId || null,
+      backpackLevel: extra.backpackLevel || 0,
+      missionOnly: null,
+      label: extra.label || kind.toUpperCase(),
+      houseName: 'Dropped Gear',
+      pos: base, mesh, collected: false, active: true
+    };
+    this.pickups.push(pk);
+    return pk;
+  }
+
   _buildPickups() {
     const byId = {};
     for (const h of this.houses) byId[h.id] = h;
@@ -3309,18 +3759,19 @@ export class BlackoutVillage {
       const h = byId[houseId];
       if (!h) return;
       const base = offset === 'table' ? h.tablePos.clone() : new THREE.Vector3(h.x + offset[0], offset[1], h.z + offset[2]);
-      const mesh = this._createPickupVisual(kind, extra.weaponId);
+      const mesh = this._createPickupVisual(kind, extra.weaponId, extra.backpackLevel || 2);
       mesh.position.copy(base);
       this.root.add(mesh);
       this.pickups.push({
         id, kind, weaponId: extra.weaponId || null,
+        backpackLevel: extra.backpackLevel || 0,
         missionOnly: extra.missionOnly || null,
         label: extra.label || kind.toUpperCase(),
         houseName: h.name, pos: base, mesh, collected: false, active: true
       });
     };
 
-    // ALL 14 SCAVENGEABLE WEAPONS DISTRIBUTED ACROSS ALL 25 BUILDINGS (All 5 Huge Maps!)
+    // ALL 20 SCAVENGEABLE WEAPONS DISTRIBUTED ACROSS ALL 37 BUILDINGS (All 7 Huge Maps!)
     addPickup('wpn_smg_cottage', 'weapon', 'cottage', 'table', { weaponId: 'smg', label: 'MP5A3 SMG' });
     addPickup('wpn_shotgun_millers', 'weapon', 'millers', 'table', { weaponId: 'shotgun', label: 'M870 PUMP SHOTGUN' });
     addPickup('wpn_m4a1_store', 'weapon', 'store', 'table', { weaponId: 'm4a1', label: 'M4A1 SOPMOD CARBINE' });
@@ -3335,6 +3786,15 @@ export class BlackoutVillage {
     addPickup('wpn_sniper_school', 'weapon', 'school', 'table', { weaponId: 'sniper', label: 'M24 HUNTING RIFLE' });
     addPickup('wpn_deagle_garage', 'weapon', 'garage', 'table', { weaponId: 'deagle', label: 'DESERT EAGLE .50 AE' });
     addPickup('wpn_ump45_apartments', 'weapon', 'apartments', 'table', { weaponId: 'ump45', label: 'UMP-45 TACTICAL SMG' });
+    // 6 BRAND-NEW v3.5.0 WEAPONS distributed across Core, Outer & Canal Headhouses!
+    addPickup('wpn_machete_clinic', 'weapon', 'clinic', 'table', { weaponId: 'machete', label: 'KUKRI COMBAT MACHETE' });
+    addPickup('wpn_glock19_safe',   'weapon', 'safehouse', 'table', { weaponId: 'glock19', label: 'GLOCK 19 TACTICAL' });
+    addPickup('wpn_mp7_pharm',      'weapon', 'pharmacy', 'table', { weaponId: 'mp7', label: 'HK MP7A1 PDW' });
+    addPickup('wpn_p90_headn',      'weapon', 'head_n', 'table', { weaponId: 'p90', label: 'FN P90 5.7MM PDW' });
+    addPickup('wpn_aa12_headw',     'weapon', 'head_w', 'table', { weaponId: 'aa12', label: 'AA-12 AUTO SHOTGUN' });
+    addPickup('wpn_rpk_heade',      'weapon', 'head_e', 'table', { weaponId: 'rpk', label: 'RPK-74 SQUAD LMG' });
+    addPickup('wpn_aa12_heads',     'weapon', 'head_s', 'table', { weaponId: 'aa12', label: 'AA-12 AUTO SHOTGUN' });
+
     // High-tier weapons rewarding exploration of the 8 Expanded Outer District Buildings!
     addPickup('wpn_fireaxe_fire', 'weapon', 'firestation', 'table', { weaponId: 'fireaxe', label: 'HEAVY FIRE AXE' });
     addPickup('wpn_scar_lumber', 'weapon', 'lumbermill', 'table', { weaponId: 'scar', label: 'SCAR-H 7.62 BATTLE RIFLE' });
@@ -3345,29 +3805,38 @@ export class BlackoutVillage {
     addPickup('wpn_spas12_hardware', 'weapon', 'hardware', 'table', { weaponId: 'spas12', label: 'SPAS-12 COMBAT SHOTGUN' });
     addPickup('wpn_vector_bus', 'weapon', 'busdepot', 'table', { weaponId: 'vector', label: 'KRISS VECTOR .45' });
 
-    // Extra high-tier weapons, ammo & medkits across the 8 Far-Outer District Buildings (288m maps!)
+    // Extra high-tier weapons across the 8 Far-Outer District Buildings (288m maps!)
     addPickup('wpn_m249_farnw',    'weapon', 'far_nw', 'table', { weaponId: 'm249',    label: 'M249 SAW LMG' });
     addPickup('wpn_barrett_farne', 'weapon', 'far_ne', 'table', { weaponId: 'barrett', label: 'M82A1 .50 CAL SNIPER' });
-    addPickup('wpn_scar_farse',    'weapon', 'far_se', 'table', { weaponId: 'scar',    label: 'SCAR-H 7.62 BATTLE RIFLE' });
-    addPickup('wpn_vector_farsw',  'weapon', 'far_sw', 'table', { weaponId: 'vector',  label: 'KRISS VECTOR .45' });
-    addPickup('wpn_spas_farn',     'weapon', 'far_n',  'table', { weaponId: 'spas12',  label: 'SPAS-12 COMBAT SHOTGUN' });
-    addPickup('wpn_deagle_fare',   'weapon', 'far_e',  'table', { weaponId: 'deagle',  label: 'DESERT EAGLE .50 AE' });
+    addPickup('wpn_rpk_farse',     'weapon', 'far_se', 'table', { weaponId: 'rpk',     label: 'RPK-74 SQUAD LMG' });
+    addPickup('wpn_p90_farsw',     'weapon', 'far_sw', 'table', { weaponId: 'p90',     label: 'FN P90 5.7MM PDW' });
+    addPickup('wpn_aa12_farn',     'weapon', 'far_n',  'table', { weaponId: 'aa12',    label: 'AA-12 AUTO SHOTGUN' });
+    addPickup('wpn_mp7_fare',      'weapon', 'far_e',  'table', { weaponId: 'mp7',     label: 'HK MP7A1 PDW' });
     addPickup('wpn_m4a1_fars',     'weapon', 'far_s',  'table', { weaponId: 'm4a1',    label: 'M4A1 SOPMOD CARBINE' });
     addPickup('wpn_sniper_farw',   'weapon', 'far_w',  'table', { weaponId: 'sniper',  label: 'M24 HUNTING RIFLE' });
+
+    // === LEVELED BACKPACK UPGRADES ACROSS INNER, MID, OUTER & UNDERGROUND ZONES ===
+    addPickup('bag_lv2_cottage',   'backpack', 'cottage',    [-2.0, 0.34, 1.8], { backpackLevel: 2, label: 'LV.2 TACTICAL DAYPACK (18 SLOTS)' });
+    addPickup('bag_lv2_store',     'backpack', 'store',      [ 2.0, 0.34, 1.8], { backpackLevel: 2, label: 'LV.2 TACTICAL DAYPACK (18 SLOTS)' });
+    addPickup('bag_lv3_precinct',  'backpack', 'precinct',   [-2.2, 0.34, 1.8], { backpackLevel: 3, label: 'LV.3 MILITARY RUCKSACK (26 SLOTS)' });
+    addPickup('bag_lv3_warehouse', 'backpack', 'warehouse',  [ 2.2, 0.34, 1.8], { backpackLevel: 3, label: 'LV.3 MILITARY RUCKSACK (26 SLOTS)' });
+    addPickup('bag_lv4_farne',     'backpack', 'far_ne',     [-2.2, 0.34, 1.8], { backpackLevel: 4, label: 'LV.4 SPEC-OPS HEAVY PACK (36 SLOTS)' });
 
     // Bonus Underground Subway, Sewer Catacombs & Flooded Canal supply caches (rewards exploring below ground!)
     const addWorldPickup = (id, kind, x, y, z, label, extra = {}) => {
       const base = new THREE.Vector3(x, y, z);
-      const mesh = this._createPickupVisual(kind, extra.weaponId);
+      const mesh = this._createPickupVisual(kind, extra.weaponId, extra.backpackLevel || 2);
       mesh.position.copy(base);
       this.root.add(mesh);
       this.pickups.push({
         id, kind, weaponId: extra.weaponId || null,
+        backpackLevel: extra.backpackLevel || 0,
         missionOnly: extra.missionOnly || null,
         label, houseName: extra.zoneName || 'Underground',
         pos: base, mesh, collected: false, active: true
       });
     };
+    addWorldPickup('bag_lv4_sub_w', 'backpack', -135, -3.1, 12, 'LV.4 SPEC-OPS HEAVY PACK (36 SLOTS)', { backpackLevel: 4, zoneName: 'West Subway Tunnel' });
     addWorldPickup('wpn_canal_n_m249', 'weapon', 0, -2.9, -135, 'M249 SAW LMG', { weaponId: 'm249', zoneName: 'North Flooded Canal' });
     addWorldPickup('ammo_canal_n', 'ammo', -26, -2.9, -136, 'AMMO CRATE', { zoneName: 'North Flooded Canal' });
     addWorldPickup('med_canal_s', 'medkit', 0, -2.9, 136, 'TRAUMA MEDKIT', { zoneName: 'South Flooded Canal' });
@@ -3671,8 +4140,10 @@ export class BlackoutVillage {
     this._lbFlat = flat;
   }
 
-  isBlocked(x, z, radius = 0.42) {
-    if (Math.abs(x) > this.worldRadius - 1 || Math.abs(z) > this.worldRadius - 1) return true;
+  isBlocked(x, z, radius = 0.42, footY = null) {
+    const maxAbsX = this.isNmoMap ? 75.0 : (this.worldRadius - 1);
+    const maxAbsZ = this.isNmoMap ? 121.0 : (this.worldRadius - 1);
+    if (Math.abs(x) > maxAbsX || Math.abs(z) > maxAbsZ) return true;
     const g = this._colGrid;
     if (g) {
       const cx0 = Math.max(0, Math.floor((x - radius - g.minCoord) * g.invCell));
@@ -3686,6 +4157,14 @@ export class BlackoutVillage {
           for (let i = 0; i < list.length; i++) {
             const c = list[i];
             if (c.disabled) continue;
+            if (footY !== null) {
+              const topY = c.maxY ?? 2.0;
+              const botY = c.minY ?? -10.0;
+              // If player jumped above the top surface (or small step-up <= 0.34m), allow moving onto it!
+              if (footY >= topY - 0.34) continue;
+              // If collider starts well above player's head, pass underneath!
+              if (botY > footY + 1.65) continue;
+            }
             if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) {
               return true;
             }
@@ -3697,11 +4176,55 @@ export class BlackoutVillage {
     for (let i = 0; i < this.colliders.length; i++) {
       const c = this.colliders[i];
       if (c.disabled) continue;
+      if (footY !== null) {
+        const topY = c.maxY ?? 2.0;
+        const botY = c.minY ?? -10.0;
+        if (footY >= topY - 0.34 || botY > footY + 1.65) continue;
+      }
       if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) {
         return true;
       }
     }
     return false;
+  }
+
+  // Returns highest walkable surface under player (terrain elevation zones + jumpable crates, cars, tables, barriers, ledges!)
+  getSupportY(x, z, currentY = 0, radius = 0.34) {
+    let bestY = this.getGroundY(x, z);
+    const maxStep = currentY + 0.45;
+    const g = this._colGrid;
+    if (g) {
+      const cx0 = Math.max(0, Math.floor((x - radius - g.minCoord) * g.invCell));
+      const cx1 = Math.min(g.dim - 1, Math.floor((x + radius - g.minCoord) * g.invCell));
+      const cz0 = Math.max(0, Math.floor((z - radius - g.minCoord) * g.invCell));
+      const cz1 = Math.min(g.dim - 1, Math.floor((z + radius - g.minCoord) * g.invCell));
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const row = cz * g.dim;
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const list = g.buckets[row + cx];
+          for (let i = 0; i < list.length; i++) {
+            const c = list[i];
+            if (c.disabled) continue;
+            const topY = c.maxY ?? 2.0;
+            if (topY > maxStep || topY <= bestY) continue;
+            if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) {
+              bestY = topY;
+            }
+          }
+        }
+      }
+      return bestY;
+    }
+    for (let i = 0; i < this.colliders.length; i++) {
+      const c = this.colliders[i];
+      if (c.disabled) continue;
+      const topY = c.maxY ?? 2.0;
+      if (topY > maxStep || topY <= bestY) continue;
+      if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) {
+        bestY = topY;
+      }
+    }
+    return bestY;
   }
 
   // =========================================================================
@@ -4080,12 +4603,14 @@ export class BlackoutVillage {
     return true;
   }
 
-  resolveMovement(pos, nextX, nextZ, radius = 0.4) {
-    let x = Math.max(-this.worldRadius + 1, Math.min(this.worldRadius - 1, nextX));
+  resolveMovement(pos, nextX, nextZ, radius = 0.4, footY = null) {
+    const maxAbsX = this.isNmoMap ? 75.0 : (this.worldRadius - 1);
+    const maxAbsZ = this.isNmoMap ? 121.0 : (this.worldRadius - 1);
+    let x = Math.max(-maxAbsX, Math.min(maxAbsX, nextX));
     let z = pos.z;
-    if (this.isBlocked(x, z, radius)) x = pos.x;
-    z = Math.max(-this.worldRadius + 1, Math.min(this.worldRadius - 1, nextZ));
-    if (this.isBlocked(x, z, radius)) z = pos.z;
+    if (this.isBlocked(x, z, radius, footY)) x = pos.x;
+    z = Math.max(-maxAbsZ, Math.min(maxAbsZ, nextZ));
+    if (this.isBlocked(x, z, radius, footY)) z = pos.z;
     pos.x = x;
     pos.z = z;
   }
@@ -4136,9 +4661,10 @@ export class BlackoutVillage {
   raycastWallDistance(ox, oy, oz, dx, dy, dz, maxDist = 52) {
     let best = maxDist;
 
-    // Ground plane intersection (y = 0.05)
-    if (dy < -1e-4 && oy > 0.05) {
-      const tGround = (0.05 - oy) / dy;
+    // Ground plane intersection respecting sunken canals & underground tunnels!
+    const gFloor = this.getGroundY(ox, oz) + 0.05;
+    if (dy < -1e-4 && oy > gFloor) {
+      const tGround = (gFloor - oy) / dy;
       if (tGround > 0.02 && tGround < best) best = tGround;
     }
 
@@ -4218,17 +4744,19 @@ export class BlackoutVillage {
       if (hl.glowSprite) hl.glowSprite.visible = factor > 0.18;
     }
 
-    this.sparkTimer -= dt;
-    if (this.sparkTimer <= 0) {
-      this.sparkTimer = 2.8 + Math.random() * 5.5;
-      this.sparkLight.intensity = 8.5;
-    } else if (this.sparkLight.intensity > 0) {
-      this.sparkLight.intensity = Math.max(0, this.sparkLight.intensity - dt * 42);
+    if (this.sparkLight) {
+      this.sparkTimer -= dt;
+      if (this.sparkTimer <= 0) {
+        this.sparkTimer = 2.8 + Math.random() * 5.5;
+        this.sparkLight.intensity = 8.5;
+      } else if (this.sparkLight.intensity > 0) {
+        this.sparkLight.intensity = Math.max(0, this.sparkLight.intensity - dt * 42);
+      }
     }
 
     const blink = Math.sin(time * 2.6) > 0.45;
-    this.beaconLight.intensity = blink ? 8.5 : 0.3;
-    this.beaconBulb.visible = blink;
+    if (this.beaconLight) this.beaconLight.intensity = blink ? 8.5 : 0.3;
+    if (this.beaconBulb) this.beaconBulb.visible = blink;
 
     // Assign the 3 closest active virtual lights to our fixed 3-slot PointLight pool (ZERO shader recompiles!)
     const pool = this.dynamicLightPool;
@@ -4268,18 +4796,20 @@ export class BlackoutVillage {
       }
     }
 
-    this.lightningTimer -= dt;
-    if (this.lightningTimer <= 0) {
-      this.lightningTimer = 24 + Math.random() * 26;
-      this.lightningFlash = 1.0;
-      if (audio) setTimeout(() => audio.playThunder(), 650 + Math.random() * 700);
-    }
-    if (this.lightningFlash > 0) {
-      this.lightningFlash = Math.max(0, this.lightningFlash - dt * 4.2);
-      const jitter = Math.random() > 0.35 ? this.lightningFlash : this.lightningFlash * 0.3;
-      this.lightningLight.intensity = jitter * 1.9;
-    } else {
-      this.lightningLight.intensity = 0;
+    if (this.lightningLight) {
+      this.lightningTimer -= dt;
+      if (this.lightningTimer <= 0) {
+        this.lightningTimer = 24 + Math.random() * 26;
+        this.lightningFlash = 1.0;
+        if (audio) setTimeout(() => audio.playThunder(), 650 + Math.random() * 700);
+      }
+      if (this.lightningFlash > 0) {
+        this.lightningFlash = Math.max(0, this.lightningFlash - dt * 4.2);
+        const jitter = Math.random() > 0.35 ? this.lightningFlash : this.lightningFlash * 0.3;
+        this.lightningLight.intensity = jitter * 1.9;
+      } else {
+        this.lightningLight.intensity = 0;
+      }
     }
 
     // Animate opening NMRiH Objective Locked Gates (swing / roll-up shutter / blast door slide / C4 breach!)

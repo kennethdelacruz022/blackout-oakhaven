@@ -1537,6 +1537,206 @@ export class WeaponSystem {
     addWeaponLight(barrett, -0.036, 0.020, -0.42);
     addSideControls(barrett, -0.028, -0.03, 0.055, 0.065, 0.012);
 
+    // =========================================================================
+    // 16. KUKRI COMBAT MACHETE (Curved High-Carbon Kukri Blade + Wrapped Grip)
+    // =========================================================================
+    const machete = new THREE.Group();
+    const machGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.019, 0.16, 10), rubberMat);
+    machGrip.position.set(0, -0.06, 0.02); machGrip.rotation.x = 0.25;
+    const machGuard = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.022, 0.065), darkSteel);
+    machGuard.position.set(0, 0.02, -0.02);
+    const machBlade = makeProfile([
+      [0.0, 0.02], [0.16, 0.035], [0.34, 0.075], [0.46, 0.025], [0.34, -0.028], [0.14, -0.022], [0.0, -0.015]
+    ], 0.008, bladeSteel, 0.002);
+    machBlade.position.set(0, 0.06, -0.04);
+    machBlade.rotation.x = 0.35;
+    const machSpine = makeProfile([
+      [0.0, 0.016], [0.16, 0.030], [0.34, 0.068], [0.42, 0.035], [0.32, 0.046], [0.15, 0.016], [0.0, 0.005]
+    ], 0.010, darkSteel, 0.001);
+    machSpine.position.copy(machBlade.position);
+    machSpine.rotation.copy(machBlade.rotation);
+    machete.add(machGrip, machGuard, machBlade, machSpine, makeArm(0, -0.08, 0.04, false, 'pistol_right'));
+    machete.userData.hipPos = new THREE.Vector3(0.24, -0.22, -0.34);
+    machete.userData.adsPos = new THREE.Vector3(0.18, -0.18, -0.30);
+    machete.userData.muzzleZ = -0.45;
+    this.models.machete = machete;
+
+    // =========================================================================
+    // 17. GLOCK 19 TACTICAL (Squared Polymer Frame, Matte Slide, Tritium Sights)
+    // =========================================================================
+    const glock19 = new THREE.Group();
+    const gFrame = makeProfile([
+      [-0.08, -0.015], [0.115, -0.015], [0.115, 0.015], [-0.08, 0.015]
+    ], 0.031, polymer, 0.002);
+    const gGrip = makeProfile([
+      [-0.085, -0.012], [-0.032, -0.012], [-0.056, -0.125], [-0.106, -0.118]
+    ], 0.028, polymer, 0.003);
+    const gSlide = makeProfile([
+      [-0.088, 0.014], [0.122, 0.014], [0.122, 0.046], [-0.088, 0.046]
+    ], 0.029, darkSteel, 0.002);
+    gSlide.userData.baseZ = 0;
+    const gBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.04, 10), gunMetal);
+    gBarrel.rotation.x = Math.PI / 2; gBarrel.position.set(0, 0.030, -0.13);
+    const gSightF = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.009, 0.008), sightGlow);
+    gSightF.position.set(0, 0.050, -0.11);
+    const gSightR = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.008, 0.007), darkSteel);
+    gSightR.position.set(0, 0.050, 0.078);
+    const gMag = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.115, 0.036), darkSteel);
+    gMag.position.set(0, -0.074, 0.064); gMag.rotation.x = 0.22;
+    gMag.userData.basePos = gMag.position.clone();
+    const gLeftHand = makeArm(-0.012, -0.065, 0.048, true, 'pistol_left');
+    glock19.add(gFrame, gGrip, gSlide, gBarrel, gSightF, gSightR, gMag, makeArm(0, -0.068, 0.075, false, 'pistol_right'), gLeftHand);
+    addWeaponLight(glock19, 0, -0.026, -0.08);
+    addSideControls(glock19, -0.016, -0.012, 0.04, 0.024, 0.018);
+    glock19.userData.hipPos = new THREE.Vector3(0.18, -0.19, -0.34);
+    glock19.userData.adsPos = new THREE.Vector3(0, -0.058, -0.27);
+    glock19.userData.muzzleZ = -0.22;
+    glock19.userData.slideMesh = gSlide;
+    glock19.userData.magMesh = gMag;
+    glock19.userData.leftHand = gLeftHand;
+    this.models.glock19 = glock19;
+
+    // =========================================================================
+    // 18. HK MP7A1 PDW (Compact Polymer Chassis, Micro Red-Dot, Foregrip, 40-Rd Mag)
+    // =========================================================================
+    const mp7 = new THREE.Group();
+    const mp7Body = makeProfile([
+      [-0.145, -0.026], [0.165, -0.026], [0.175, 0.044], [-0.145, 0.048]
+    ], 0.044, polymer, 0.004);
+    addPicatinnyRail(mp7, 0.049, 0.14, -0.15, 0.024, darkSteel);
+    const mp7Dot = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.028, 0.048), darkSteel);
+    mp7Dot.position.set(0, 0.066, -0.02);
+    const mp7Glow = new THREE.Mesh(new THREE.SphereGeometry(0.0024, 8, 8), sightGlow);
+    mp7Glow.position.set(0, 0.066, -0.022);
+    const mp7Barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.16, 12), darkSteel);
+    mp7Barrel.rotation.x = Math.PI / 2; mp7Barrel.position.set(0, 0.016, -0.23);
+    const mp7Supp = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.12, 12), gunMetal);
+    mp7Supp.rotation.x = Math.PI / 2; mp7Supp.position.set(0, 0.016, -0.32);
+    const mp7Grip = makeProfile([
+      [-0.035, -0.024], [0.020, -0.024], [0.006, -0.135], [-0.045, -0.130]
+    ], 0.030, polymer, 0.003);
+    const mp7Fore = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.095, 10), rubberMat);
+    mp7Fore.position.set(0, -0.068, -0.135);
+    const mp7Mag = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.175, 0.036), darkSteel);
+    mp7Mag.position.set(0, -0.155, 0.014); mp7Mag.rotation.x = 0.08;
+    mp7Mag.userData.basePos = mp7Mag.position.clone();
+    const mp7Bolt = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.012, 0.034), gunMetal);
+    mp7Bolt.position.set(0.024, 0.024, -0.04); mp7Bolt.userData.baseZ = -0.04;
+    const mp7LeftHand = makeArm(0, -0.068, -0.135, true, 'forend_left');
+    mp7.add(mp7Body, mp7Dot, mp7Glow, mp7Barrel, mp7Supp, mp7Grip, mp7Fore, mp7Mag, mp7Bolt, makeArm(0, -0.068, 0.02, false, 'rifle_right'), mp7LeftHand);
+    addWeaponLight(mp7, -0.028, 0.014, -0.12);
+    addSideControls(mp7, -0.022, -0.012, 0.045, 0.025, 0.006);
+    mp7.userData.hipPos = new THREE.Vector3(0.20, -0.195, -0.35);
+    mp7.userData.adsPos = new THREE.Vector3(0, -0.072, -0.27);
+    mp7.userData.muzzleZ = -0.40;
+    mp7.userData.slideMesh = mp7Bolt;
+    mp7.userData.magMesh = mp7Mag;
+    mp7.userData.leftHand = mp7LeftHand;
+    this.models.mp7 = mp7;
+
+    // =========================================================================
+    // 19. FN P90 5.7MM PDW (Iconic Bullpup Frame + Top-Loaded 50-Rd Translucent Mag)
+    // =========================================================================
+    const p90 = new THREE.Group();
+    const p90Shell = makeProfile([
+      [-0.24, -0.072], [0.16, -0.052], [0.22, -0.005], [0.20, 0.048], [-0.24, 0.044]
+    ], 0.052, polymer, 0.005);
+    const p90TopMag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.042, 0.026, 0.28),
+      new THREE.MeshStandardMaterial({ color: 0x5c4a2e, roughness: 0.32, metalness: 0.25, transparent: true, opacity: 0.78 })
+    );
+    p90TopMag.position.set(0, 0.055, -0.02);
+    p90TopMag.userData.basePos = p90TopMag.position.clone();
+    const p90Bridge = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.038, 0.095), darkSteel);
+    p90Bridge.position.set(0, 0.076, -0.14);
+    const p90Sight = new THREE.Mesh(new THREE.SphereGeometry(0.0024, 8, 8), sightGlow);
+    p90Sight.position.set(0, 0.088, -0.145);
+    const p90Barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.14, 12), darkSteel);
+    p90Barrel.rotation.x = Math.PI / 2; p90Barrel.position.set(0, 0.012, -0.25);
+    const p90Bolt = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.014, 0.028), gunMetal);
+    p90Bolt.position.set(-0.028, 0.018, -0.14); p90Bolt.userData.baseZ = -0.14;
+    const p90LeftHand = makeArm(0, -0.035, -0.15, true, 'forend_left');
+    p90.add(p90Shell, p90TopMag, p90Bridge, p90Sight, p90Barrel, p90Bolt, makeArm(0, -0.058, 0.04, false, 'rifle_right'), p90LeftHand);
+    addWeaponLight(p90, 0.030, 0.020, -0.14);
+    p90.userData.hipPos = new THREE.Vector3(0.20, -0.205, -0.34);
+    p90.userData.adsPos = new THREE.Vector3(0, -0.092, -0.26);
+    p90.userData.muzzleZ = -0.36;
+    p90.userData.slideMesh = p90Bolt;
+    p90.userData.magMesh = p90TopMag;
+    p90.userData.leftHand = p90LeftHand;
+    this.models.p90 = p90;
+
+    // =========================================================================
+    // 20. AA-12 FULL-AUTO SHOTGUN (Heavy Polymer Slab Body + 20-Rd 12G Drum!)
+    // =========================================================================
+    const aa12 = new THREE.Group();
+    const aaBody = makeProfile([
+      [-0.31, -0.064], [0.27, -0.038], [0.28, 0.056], [-0.31, 0.058]
+    ], 0.062, polymer, 0.005);
+    addPicatinnyRail(aa12, 0.060, 0.22, -0.22, 0.032, darkSteel);
+    const aaBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.018, 0.34, 14), darkSteel);
+    aaBarrel.rotation.x = Math.PI / 2; aaBarrel.position.set(0, 0.026, -0.38);
+    const aaDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.062, 18), darkSteel);
+    aaDrum.rotation.x = Math.PI / 2; aaDrum.position.set(0, -0.096, -0.065);
+    aaDrum.userData.basePos = aaDrum.position.clone();
+    const aaGrip = makeProfile([
+      [-0.08, -0.038], [-0.03, -0.038], [-0.05, -0.145], [-0.10, -0.138]
+    ], 0.034, rubberMat, 0.003);
+    const aaSightF = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.018, 0.010), sightGlow);
+    aaSightF.position.set(0, 0.072, -0.24);
+    const aaBolt = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.038), gunMetal);
+    aaBolt.position.set(0.034, 0.028, -0.05); aaBolt.userData.baseZ = -0.05;
+    const aaLeftHand = makeArm(0, -0.025, -0.22, true, 'forend_left');
+    aa12.add(aaBody, aaBarrel, aaDrum, aaGrip, aaSightF, aaBolt, makeArm(0, -0.072, 0.06, false, 'rifle_right'), aaLeftHand);
+    addWeaponLight(aa12, -0.034, 0.018, -0.24);
+    addSideControls(aa12, -0.032, -0.02, 0.055, 0.04, 0.005);
+    aa12.userData.hipPos = new THREE.Vector3(0.225, -0.22, -0.35);
+    aa12.userData.adsPos = new THREE.Vector3(0, -0.084, -0.27);
+    aa12.userData.muzzleZ = -0.58;
+    aa12.userData.slideMesh = aaBolt;
+    aa12.userData.magMesh = aaDrum;
+    aa12.userData.leftHand = aaLeftHand;
+    this.models.aa12 = aa12;
+
+    // =========================================================================
+    // 21. RPK-74 SQUAD LMG (Long Heavy Fluted Barrel, Walnut Furniture, 75-Rd Drum!)
+    // =========================================================================
+    const rpk = new THREE.Group();
+    const rpkRec = makeProfile([
+      [-0.17, -0.036], [0.16, -0.036], [0.17, 0.048], [-0.17, 0.052]
+    ], 0.052, darkSteel, 0.004);
+    const rpkHand = makeProfile([
+      [0.16, -0.032], [0.39, -0.028], [0.39, 0.034], [0.16, 0.036]
+    ], 0.048, walnut, 0.004);
+    const rpkStock = makeProfile([
+      [-0.37, -0.068], [-0.17, -0.022], [-0.17, 0.040], [-0.37, 0.036]
+    ], 0.044, walnut, 0.004);
+    const rpkGrip = makeProfile([
+      [-0.15, -0.030], [-0.105, -0.030], [-0.128, -0.136], [-0.174, -0.128]
+    ], 0.032, walnut, 0.003);
+    const rpkBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.56, 12), darkSteel);
+    rpkBarrel.rotation.x = Math.PI / 2; rpkBarrel.position.set(0, 0.020, -0.50);
+    const rpkGas = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.30, 10), gunMetal);
+    rpkGas.rotation.x = Math.PI / 2; rpkGas.position.set(0, 0.040, -0.36);
+    const rpkDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.052, 18), darkSteel);
+    rpkDrum.rotation.x = Math.PI / 2; rpkDrum.position.set(0, -0.095, -0.06);
+    rpkDrum.userData.basePos = rpkDrum.position.clone();
+    const rpkSight = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.024, 0.010), sightGlow);
+    rpkSight.position.set(0, 0.048, -0.72);
+    const rpkBolt = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.014, 0.034), chromeSteel);
+    rpkBolt.position.set(0.030, 0.026, -0.05); rpkBolt.userData.baseZ = -0.05;
+    const rpkLeftHand = makeArm(0, -0.024, -0.28, true, 'forend_left');
+    rpk.add(rpkRec, rpkHand, rpkStock, rpkGrip, rpkBarrel, rpkGas, rpkDrum, rpkSight, rpkBolt, makeArm(0, -0.072, 0.135, false, 'rifle_right'), rpkLeftHand);
+    addWeaponLight(rpk, -0.030, 0.016, -0.36);
+    addSideControls(rpk, -0.026, -0.022, 0.06, 0.035, 0.006);
+    rpk.userData.hipPos = new THREE.Vector3(0.23, -0.22, -0.36);
+    rpk.userData.adsPos = new THREE.Vector3(0, -0.072, -0.28);
+    rpk.userData.muzzleZ = -0.80;
+    rpk.userData.slideMesh = rpkBolt;
+    rpk.userData.magMesh = rpkDrum;
+    rpk.userData.leftHand = rpkLeftHand;
+    this.models.rpk = rpk;
+
     this._makeTorchHand = () => makeArm(0, -0.004, 0.032, true, 'torch_left');
 
     for (const m of Object.values(this.models)) {
@@ -1779,6 +1979,19 @@ export class WeaponSystem {
     }
   }
 
+  dropWeapon(weaponId) {
+    if (!weaponId || weaponId === 'knife' || !this.unlocked[weaponId]) return false;
+    this.unlocked[weaponId] = false;
+    if (this.currentId === weaponId) {
+      this.reloading = false;
+      this.reloadTimer = 0;
+      this.ads = false;
+      const fallback = Object.keys(WEAPONS).find((id) => this.unlocked[id]) || 'knife';
+      this.equip(fallback);
+    }
+    return true;
+  }
+
   equip(id) {
     if (!this.unlocked[id]) return false;
     this.currentId = id;
@@ -1786,7 +1999,7 @@ export class WeaponSystem {
     this.reloadTimer = 0;
     this.ads = false;
     for (const [k, m] of Object.entries(this.models)) m.visible = k === id;
-    if (this.torchGroup) this.torchGroup.visible = (id === 'knife');
+    if (this.torchGroup) this.torchGroup.visible = (id === 'knife' || id === 'machete');
     return true;
   }
 
@@ -1920,7 +2133,7 @@ export class WeaponSystem {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     this.smoothSpeed += (moveSpeed - this.smoothSpeed) * (1 - Math.exp(-10 * safeDt));
 
-    const targetAds = this.ads && !this.reloading && !sprinting && this.currentId !== 'knife' && this.currentId !== 'fireaxe' && this.shoveAnim <= 0.05 ? 1 : 0;
+    const targetAds = this.ads && !this.reloading && !sprinting && this.currentId !== 'knife' && this.currentId !== 'fireaxe' && this.currentId !== 'machete' && this.shoveAnim <= 0.05 ? 1 : 0;
     this.adsLerp += (targetAds - this.adsLerp) * (1 - Math.exp(-14 * safeDt));
 
     // Sprint hysteresis prevents rapid pose chattering when brushing walls or fluctuating speed!
@@ -1933,7 +2146,7 @@ export class WeaponSystem {
     this.sprintLerp += (targetSprint - this.sprintLerp) * (1 - Math.exp(-7.5 * safeDt));
 
     this.fovKick *= Math.pow(0.0008, safeDt);
-    const targetFov = THREE.MathUtils.lerp(baseFov + this.sprintLerp * 3.8 + this.fovKick, this.currentWeapon.adsFov, this.adsLerp);
+    const targetFov = THREE.MathUtils.lerp(baseFov + this.sprintLerp * 2.6 + this.fovKick, this.currentWeapon.adsFov, this.adsLerp);
     if (Math.abs(this.camera.fov - targetFov) > 0.03) {
       this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-14 * safeDt));
       this.camera.updateProjectionMatrix();
@@ -1970,14 +2183,15 @@ export class WeaponSystem {
 
     const model = this.models[this.currentId];
     if (model) {
+      // Classic grounded survival-horror forward hold (NO Call of Duty sideways/vertical tac-sprint tilt!)
       model.position.lerpVectors(model.userData.hipPos, model.userData.adsPos, this.adsLerp);
-      model.position.x += bobX + this.swayX - this.sprintLerp * 0.072;
-      model.position.y -= bobY - this.swayY + this.sprintLerp * 0.056;
-      model.position.z += this.recoilOffset + this.sprintLerp * 0.028;
+      model.position.x += bobX + this.swayX;
+      model.position.y -= bobY - this.swayY + this.sprintLerp * 0.015;
+      model.position.z += this.recoilOffset + this.sprintLerp * 0.008;
 
-      let rotX = this.recoilOffset * 2.5 - this.sprintLerp * 0.24;
-      let rotY = this.swayX * 1.35 + this.sprintLerp * 0.42 + this.recoilYaw;
-      let rotZ = -this.swayX * 1.55 + this.sprintLerp * 0.18 + this.recoilRoll + this.smoothBobRoll;
+      let rotX = this.recoilOffset * 2.5 - this.sprintLerp * 0.025;
+      let rotY = this.swayX * 1.35 + this.recoilYaw;
+      let rotZ = -this.swayX * 1.55 + this.recoilRoll + this.smoothBobRoll;
 
       // Reset moving gun parts to rest positions before applying reload / blowback
       const mag = model.userData.magMesh;
@@ -2062,12 +2276,13 @@ export class WeaponSystem {
         }
       }
 
-      if (this.currentId === 'knife' && this.knifeSwing > 0) {
+      if ((this.currentId === 'knife' || this.currentId === 'machete') && this.knifeSwing > 0) {
         const s = Math.sin(this.knifeSwing * Math.PI);
-        model.position.x -= s * 0.26;
-        model.position.z -= s * 0.24;
-        rotY += s * 1.2;
-        rotZ += s * 0.7;
+        const wide = this.currentId === 'machete' ? 1.25 : 1.0;
+        model.position.x -= s * 0.26 * wide;
+        model.position.z -= s * 0.24 * wide;
+        rotY += s * 1.25 * wide;
+        rotZ += s * 0.72 * wide;
       } else if (this.currentId === 'fireaxe' && this.knifeSwing > 0) {
         const s = Math.sin(this.knifeSwing * Math.PI);
         model.position.x -= s * 0.18;

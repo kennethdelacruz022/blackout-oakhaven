@@ -4,6 +4,8 @@ import * as THREE from './vendor/three.module.min.js';
 import {
   WEAPONS,
   WEAPON_ORDER,
+  BACKPACK_LEVELS,
+  getWeaponBagSlots,
   MAPS,
   NMO_OBJECTIVES,
   DIFFICULTIES,
@@ -87,6 +89,8 @@ class BlackoutGame {
       infectionLevel: 0,
       bandages: 2,
       pills: 1,
+      backpackLevel: 1,
+      ammoPacks: 0,
       shoveCooldown: 0,
       deathTimer: 0,
       deathRollDir: 1,
@@ -120,6 +124,7 @@ class BlackoutGame {
     this.nearestInteract = null;
     this.introTimer = 0;
     this.scoreboardOpen = false;
+    this.bagOpen = false;
     this._chatOpen = false;
     this._chatActiveThread = 'global'; // 'global' or peerId / targetKey
     this._chatGlobalMsgs = [{
@@ -1551,6 +1556,191 @@ class BlackoutGame {
     if (left) left.textContent = `Squad Total Kills: ${this.mission.kills || 0} • Wardens Slain: ${this.mission.wardensKilled || 0}`;
   }
 
+  // =========================================================================
+  // v3.5.0 LEVELED BACKPACK SYSTEM (LV.1 -> LV.4) & FULL-BAG MANAGEMENT
+  // =========================================================================
+  _getBackpackInfo() {
+    const lv = Math.max(1, Math.min(4, this.player.backpackLevel || 1));
+    return BACKPACK_LEVELS[lv] || BACKPACK_LEVELS[1];
+  }
+
+  _getBackpackCapacity() {
+    return this._getBackpackInfo().capacity;
+  }
+
+  _getBackpackUsedSlots() {
+    let used = 0;
+    if (this.weapons && this.weapons.unlocked) {
+      for (const id of WEAPON_ORDER) {
+        if (this.weapons.unlocked[id]) used += getWeaponBagSlots(id);
+      }
+    }
+    used += Math.max(0, this.player.bandages || 0);
+    used += Math.max(0, this.player.pills || 0);
+    used += Math.max(0, this.player.ammoPacks || 0);
+    return used;
+  }
+
+  _canFitInBackpack(extraSlots = 1) {
+    return (this._getBackpackUsedSlots() + extraSlots) <= this._getBackpackCapacity();
+  }
+
+  _updateBagHud() {
+    const used = this._getBackpackUsedSlots();
+    const cap = this._getBackpackCapacity();
+    const full = used >= cap;
+    const capEl = document.getElementById('hud-bag-cap');
+    const btnEl = document.getElementById('btn-hud-bag');
+    if (capEl) capEl.textContent = full ? `FULL ${used}/${cap}` : `L${this.player.backpackLevel || 1} ${used}/${cap}`;
+    if (btnEl) btnEl.classList.toggle('bag-full', full);
+  }
+
+  _toggleBag(forceState = null) {
+    const next = forceState !== null ? Boolean(forceState) : !this.bagOpen;
+    this.bagOpen = next;
+    if (next && this.scoreboardOpen) this._toggleScoreboard(false);
+    const overlay = document.getElementById('backpack-overlay');
+    if (overlay) overlay.classList.toggle('hidden', !next);
+    if (next) this._renderBagModal();
+  }
+
+  _dropWeaponFromBag(weaponId) {
+    if (!weaponId || weaponId === 'knife' || !this.weapons.unlocked[weaponId]) return;
+    const w = WEAPONS[weaponId];
+    if (!this.weapons.dropWeapon(weaponId)) return;
+    if (this.world && typeof this.world.spawnDroppedPickup === 'function') {
+      const dropX = this.player.pos.x - Math.sin(this.player.yaw) * 1.15;
+      const dropZ = this.player.pos.z - Math.cos(this.player.yaw) * 1.15;
+      this.world.spawnDroppedPickup('weapon', dropX, this.player.pos.y, dropZ, {
+        weaponId,
+        label: w ? w.name.toUpperCase() : weaponId.toUpperCase()
+      });
+    }
+    this._refreshWeaponStrip();
+    this._updateBagHud();
+    if (this.bagOpen) this._renderBagModal();
+    this._addFeed(`Dropped ${w ? w.name : weaponId} to free ${getWeaponBagSlots(weaponId)} bag slot(s).`, 'ok');
+  }
+
+  _dropSupplyFromBag(kind) {
+    if (kind === 'bandage' && this.player.bandages > 0) {
+      this.player.bandages--;
+      if (this.world?.spawnDroppedPickup) {
+        this.world.spawnDroppedPickup('bandage', this.player.pos.x - Math.sin(this.player.yaw) * 1.0, this.player.pos.y, this.player.pos.z - Math.cos(this.player.yaw) * 1.0, { label: 'FIELD BANDAGE' });
+      }
+      this._addFeed('Dropped 1 Bandage.', 'ok');
+    } else if (kind === 'pills' && this.player.pills > 0) {
+      this.player.pills--;
+      if (this.world?.spawnDroppedPickup) {
+        this.world.spawnDroppedPickup('pills', this.player.pos.x - Math.sin(this.player.yaw) * 1.0, this.player.pos.y, this.player.pos.z - Math.cos(this.player.yaw) * 1.0, { label: 'PHALANX PILLS' });
+      }
+      this._addFeed('Dropped 1 Phalanx Pills.', 'ok');
+    } else if (kind === 'ammo' && this.player.ammoPacks > 0) {
+      this.player.ammoPacks--;
+      if (this.world?.spawnDroppedPickup) {
+        this.world.spawnDroppedPickup('ammo', this.player.pos.x - Math.sin(this.player.yaw) * 1.0, this.player.pos.y, this.player.pos.z - Math.cos(this.player.yaw) * 1.0, { label: 'AMMO PACK' });
+      }
+      this._addFeed('Dropped 1 Ammo Pack.', 'ok');
+    }
+    this._updateBagHud();
+    if (this.bagOpen) this._renderBagModal();
+  }
+
+  _renderBagModal() {
+    const info = this._getBackpackInfo();
+    const used = this._getBackpackUsedSlots();
+    const cap = info.capacity;
+    const pct = Math.min(100, Math.round((used / Math.max(1, cap)) * 100));
+    const isFull = used >= cap;
+
+    const nameEl = document.getElementById('bag-tier-name');
+    const capEl = document.getElementById('bag-capacity-text');
+    const fillEl = document.getElementById('bag-meter-fill');
+    if (nameEl) { nameEl.textContent = info.name; nameEl.style.color = info.color; }
+    if (capEl) capEl.textContent = isFull ? `${used} / ${cap} SLOTS — BAG FULL!` : `${used} / ${cap} SLOTS`;
+    if (fillEl) {
+      fillEl.style.width = pct + '%';
+      fillEl.classList.toggle('full', isFull);
+    }
+
+    const wList = document.getElementById('bag-weapons-list');
+    if (wList) {
+      wList.innerHTML = '';
+      for (const id of WEAPON_ORDER) {
+        if (!this.weapons.unlocked[id]) continue;
+        const w = WEAPONS[id];
+        const slots = getWeaponBagSlots(id);
+        const isEq = this.weapons.currentId === id;
+        const ammoStr = w.type === 'gun' ? ` • ${this.weapons.ammo[id].mag}/${this.weapons.ammo[id].reserve}` : ' • MELEE';
+        const row = document.createElement('div');
+        row.className = 'bag-item-row' + (isEq ? ' equipped' : '');
+        row.innerHTML = `
+          <div class="bag-item-info">
+            <div class="bag-item-name">${this._escHtml(w.name)}</div>
+            <div class="bag-item-meta">${slots} SLOT${slots > 1 ? 'S' : ''}${ammoStr}</div>
+          </div>
+          <div class="bag-item-actions">
+            ${!isEq ? '<button type="button" class="btn btn-xs btn-primary js-bag-eq">EQUIP</button>' : '<span class="sb-role-tag host">ACTIVE</span>'}
+            ${id !== 'knife' ? '<button type="button" class="btn btn-xs btn-danger js-bag-drop">DROP</button>' : ''}
+          </div>
+        `;
+        row.querySelector('.js-bag-eq')?.addEventListener('click', () => {
+          this.weapons.equip(id);
+          this._refreshWeaponStrip();
+          this._renderBagModal();
+        });
+        row.querySelector('.js-bag-drop')?.addEventListener('click', () => this._dropWeaponFromBag(id));
+        wList.appendChild(row);
+      }
+    }
+
+    const sList = document.getElementById('bag-supplies-list');
+    if (sList) {
+      sList.innerHTML = '';
+      const addSupRow = (title, meta, canUse, useLabel, onUse, canDrop, onDrop) => {
+        const row = document.createElement('div');
+        row.className = 'bag-item-row';
+        row.innerHTML = `
+          <div class="bag-item-info">
+            <div class="bag-item-name">${title}</div>
+            <div class="bag-item-meta">${meta}</div>
+          </div>
+          <div class="bag-item-actions">
+            ${canUse ? `<button type="button" class="btn btn-xs btn-primary js-sup-use">${useLabel}</button>` : ''}
+            ${canDrop ? '<button type="button" class="btn btn-xs btn-outline js-sup-drop">DROP</button>' : ''}
+          </div>
+        `;
+        row.querySelector('.js-sup-use')?.addEventListener('click', () => { onUse(); this._updateBagHud(); this._renderBagModal(); });
+        row.querySelector('.js-sup-drop')?.addEventListener('click', () => onDrop());
+        sList.appendChild(row);
+      };
+      addSupRow(
+        `🩹 Bandages (x${this.player.bandages})`,
+        `${this.player.bandages} SLOT${this.player.bandages === 1 ? '' : 'S'} • Stops bleeding & +35 HP`,
+        this.player.bandages > 0, 'USE', () => this._tryUseHeal(),
+        this.player.bandages > 0, () => this._dropSupplyFromBag('bandage')
+      );
+      addSupRow(
+        `💊 Phalanx Pills (x${this.player.pills})`,
+        `${this.player.pills} SLOT${this.player.pills === 1 ? '' : 'S'} • Cures infection & +15 HP`,
+        this.player.pills > 0, 'USE', () => this._tryUseHeal(),
+        this.player.pills > 0, () => this._dropSupplyFromBag('pills')
+      );
+      addSupRow(
+        `📦 Reserve Ammo Packs (x${this.player.ammoPacks || 0})`,
+        `${this.player.ammoPacks || 0} SLOT${(this.player.ammoPacks || 0) === 1 ? '' : 'S'} • Use to refill all guns`,
+        (this.player.ammoPacks || 0) > 0, 'REFILL', () => {
+          this.player.ammoPacks--;
+          this.weapons.refillAllAmmo();
+          this.audio.playPickup();
+          this._addFeed('Used Reserve Ammo Pack — refilled all carried weapons!', 'ok');
+        },
+        (this.player.ammoPacks || 0) > 0, () => this._dropSupplyFromBag('ammo')
+      );
+    }
+    this._updateBagHud();
+  }
+
   _renderPublicRooms(rooms) {
     const list = document.getElementById('public-rooms-list');
     const countEl = document.getElementById('pub-room-count');
@@ -1877,6 +2067,9 @@ class BlackoutGame {
     document.getElementById('btn-close-scoreboard')?.addEventListener('click', () => {
       this._toggleScoreboard(false);
     });
+    document.getElementById('btn-close-bag')?.addEventListener('click', () => {
+      this._toggleBag(false);
+    });
 
     document.getElementById('btn-open-friends')?.addEventListener('click', () => {
       this._openFriends('menu');
@@ -2142,6 +2335,7 @@ class BlackoutGame {
 
     this._initWebGyroFallback();
 
+    this._bindMultiTouchTap(document.getElementById('btn-hud-bag'), () => this._toggleBag());
     this._bindMultiTouchTap(document.getElementById('btn-hud-scoreboard'), () => this._toggleScoreboard());
     this._bindMultiTouchTap(document.getElementById('btn-hud-pause'), () => this._pauseGame());
     this._bindMultiTouchTap(document.getElementById('btn-hud-comms'), () => {
@@ -2815,8 +3009,10 @@ class BlackoutGame {
       if (e.code === 'KeyQ') this._tryShove();
       if (e.code === 'KeyH') this._tryUseHeal();
       if (e.code === 'KeyV') document.getElementById('btn-knife').click();
+      if (e.code === 'KeyB' || e.code === 'KeyI') { e.preventDefault(); this._toggleBag(); return; }
       if (e.code === 'Tab') { e.preventDefault(); this._toggleScoreboard(); return; }
       if (e.code === 'Escape') {
+        if (this.bagOpen) { this._toggleBag(false); return; }
         if (this.scoreboardOpen) { this._toggleScoreboard(false); return; }
         this._pauseGame();
       }
@@ -2856,7 +3052,7 @@ class BlackoutGame {
       this.player.crouching = false;
       document.getElementById('btn-crouch')?.classList.remove('active');
     }
-    this.player.vy = 6.9;
+    this.player.vy = 7.8;
     this.player.grounded = false;
     this.player.jumpCooldown = 0.14;
     this.player.stamina = Math.max(0, this.player.stamina - 10);
@@ -3618,6 +3814,9 @@ class BlackoutGame {
     const diff = this._diff;
     this.player.bandages = diff.startBandages ?? 2;
     this.player.pills = diff.startPills ?? 1;
+    this.player.backpackLevel = 1;
+    this.player.ammoPacks = 0;
+    this._toggleBag(false);
     this.player.shoveCooldown = 0;
     this.player.deathTimer = 0;
     this.player.deathThudPlayed = false;
@@ -3625,6 +3824,7 @@ class BlackoutGame {
     this._eyeY = 1.65;
 
     this.weapons.resetInventory();
+    this._updateBagHud();
     this.world.configureForMission(this.selectedMissionId);
     this.world.setPowerRestored(false);
     if (isNmo && typeof this.world.resetNmoGates === 'function') {
@@ -3850,6 +4050,7 @@ class BlackoutGame {
   _pauseGame() {
     if (this.state !== 'playing') return;
     this._toggleScoreboard(false);
+    this._toggleBag(false);
     this.state = 'paused';
     this.fireHeld = false; this.fireTouchId = null;
     this._resetFloatingJoystick();
@@ -3877,6 +4078,7 @@ class BlackoutGame {
 
   _endMatch(victory) {
     this._toggleScoreboard(false);
+    this._toggleBag(false);
     this.state = 'ended';
     document.exitPointerLock?.();
     document.getElementById('pause-title').textContent = victory ? 'MISSION COMPLETE' : 'CONSUMED BY DARKNESS';
@@ -4463,26 +4665,110 @@ class BlackoutGame {
     if (!this.nearestInteract || !this.player.alive) return;
     const item = this.nearestInteract;
     if (item.isPickup) {
+      const target = this.world.pickups.find((pk) => pk.id === item.id && pk.active && !pk.collected);
+      if (!target) return;
+
+      // 1. Leveled Backpack Upgrade (Lv.2 -> Lv.3 -> Lv.4)
+      if (target.kind === 'backpack') {
+        const newLv = target.backpackLevel || 2;
+        if (newLv <= (this.player.backpackLevel || 1)) {
+          this._addFeed(`Already wearing ${this._getBackpackInfo().name} (higher or equal level)!`, 'warn');
+          return;
+        }
+        const p = this.world.markPickupCollected(item.id);
+        if (!p) return;
+        this.player.backpackLevel = newLv;
+        const info = this._getBackpackInfo();
+        this.audio.playPickup();
+        this._updateBagHud();
+        if (this.bagOpen) this._renderBagModal();
+        this._addFeed(`🎒 UPGRADED TO ${info.name} (${info.capacity} SLOTS)!`, 'ok');
+        this.net.send({ t: 'pickup', pickupId: p.id });
+        return;
+      }
+
+      // 2. Enforce Backpack Capacity (Mission Key Items always fit in Key Pouch so missions never softlock!)
+      if (target.kind === 'weapon' && !this.weapons.unlocked[target.weaponId]) {
+        const need = getWeaponBagSlots(target.weaponId);
+        if (!this._canFitInBackpack(need)) {
+          this.audio.playEmptyClick();
+          const used = this._getBackpackUsedSlots();
+          const cap = this._getBackpackCapacity();
+          this._addFeed(`🎒 BACKPACK FULL (${used}/${cap})! Need ${need} slots for ${target.label} — tap 🎒 BAG to drop gear or find a Lv.2-4 Backpack!`, 'warn');
+          this._updateBagHud();
+          return;
+        }
+      } else if (target.kind === 'bandage' || target.kind === 'pills') {
+        if (!this._canFitInBackpack(1)) {
+          this.audio.playEmptyClick();
+          this._addFeed(`🎒 BACKPACK FULL (${this._getBackpackUsedSlots()}/${this._getBackpackCapacity()})! Tap 🎒 BAG to drop items or upgrade your Backpack!`, 'warn');
+          this._updateBagHud();
+          return;
+        }
+      } else if (target.kind === 'ammo') {
+        // Check if any owned gun needs ammo; if all guns full, store as Reserve Ammo Pack (1 slot) if bag has space!
+        let anyNeedsAmmo = false;
+        for (const [wid, w] of Object.entries(WEAPONS)) {
+          if (w.type === 'gun' && this.weapons.unlocked[wid] && this.weapons.ammo[wid].reserve < w.reserveMax) {
+            anyNeedsAmmo = true; break;
+          }
+        }
+        if (!anyNeedsAmmo && !this._canFitInBackpack(1)) {
+          this.audio.playEmptyClick();
+          this._addFeed(`🎒 BACKPACK FULL (${this._getBackpackUsedSlots()}/${this._getBackpackCapacity()})! Drop an item or upgrade your Backpack!`, 'warn');
+          this._updateBagHud();
+          return;
+        }
+      } else if (target.kind === 'medkit') {
+        const hurt = this.player.hp < this.player.maxHp - 1 || this.player.bleeding;
+        if (!hurt && !this._canFitInBackpack(1)) {
+          this.audio.playEmptyClick();
+          this._addFeed(`🎒 BACKPACK FULL (${this._getBackpackUsedSlots()}/${this._getBackpackCapacity()})! Drop an item or upgrade your Backpack!`, 'warn');
+          this._updateBagHud();
+          return;
+        }
+      }
+
       const p = this.world.markPickupCollected(item.id);
       if (!p) return;
       this.audio.playPickup();
       if (p.kind === 'weapon') {
         const isNew = this.weapons.unlockWeapon(p.weaponId);
         this._refreshWeaponStrip();
-        this._addFeed(isNew ? `Picked up ${p.label}!` : `Refilled ${p.label} ammo!`, 'ok');
+        this._addFeed(isNew ? `Picked up ${p.label} (${getWeaponBagSlots(p.weaponId)} slots)!` : `Refilled ${p.label} ammo!`, 'ok');
       } else if (p.kind === 'ammo') {
-        this.weapons.refillAllAmmo();
-        this._addFeed('Refilled ammo for all weapons!', 'ok');
+        let anyNeedsAmmo = false;
+        for (const [wid, w] of Object.entries(WEAPONS)) {
+          if (w.type === 'gun' && this.weapons.unlocked[wid] && this.weapons.ammo[wid].reserve < w.reserveMax) {
+            anyNeedsAmmo = true; break;
+          }
+        }
+        if (anyNeedsAmmo) {
+          this.weapons.refillAllAmmo();
+          this._addFeed('Refilled ammo for all carried weapons!', 'ok');
+        } else {
+          this.player.ammoPacks = (this.player.ammoPacks || 0) + 1;
+          this._addFeed('Stored 1 Reserve Ammo Pack in Backpack!', 'ok');
+        }
+      } else if (p.kind === 'bandage') {
+        this.player.bandages++;
+        this._addFeed('Picked up 1 Field Bandage!', 'ok');
+      } else if (p.kind === 'pills') {
+        this.player.pills++;
+        this._addFeed('Picked up 1 Phalanx Pills!', 'ok');
       } else if (p.kind === 'medkit') {
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + 55);
         this.player.bleeding = false;
-        this.player.bandages = Math.min(5, this.player.bandages + 1);
-        this.player.pills = Math.min(3, this.player.pills + 1);
+        let added = [];
+        if (this._canFitInBackpack(1)) { this.player.bandages++; added.push('+1 Bandage'); }
+        if (this._canFitInBackpack(1)) { this.player.pills++; added.push('+1 Pill'); }
         this.audio.playBandage();
-        this._addFeed('Field Medkit: +55 HP, +1 Bandage & +1 Phalanx Pill!', 'ok');
+        this._addFeed(`Field Medkit: +55 HP${added.length ? ', ' + added.join(' & ') : ' (Bag full for extra supplies)'}!`, 'ok');
       } else if (this.net.isHost) {
         this._onMissionPickupHost(p);
       }
+      this._updateBagHud();
+      if (this.bagOpen) this._renderBagModal();
       this.net.send({ t: 'pickup', pickupId: p.id });
     } else {
       if (this.net.isHost) this._handleWorldInteract(item.id);
@@ -4826,7 +5112,8 @@ class BlackoutGame {
 
       const prevX = this.player.pos.x;
       const prevZ = this.player.pos.z;
-      this.world.resolveMovement(this.player.pos, prevX + this.player.velX * dt, prevZ + this.player.velZ * dt, PLAYER_RADIUS);
+      // Pass current foot elevation (player.pos.y) so jumping clears crates, cars, tables, barriers & ledges!
+      this.world.resolveMovement(this.player.pos, prevX + this.player.velX * dt, prevZ + this.player.velZ * dt, PLAYER_RADIUS, this.player.pos.y);
 
       // SOLID COLLISION SEPARATION (Player has full right-of-way over AI bots — bots yield smoothly instead of blocking!)
       const solidBodies = this._solidBodies;
@@ -4863,31 +5150,38 @@ class BlackoutGame {
         }
       }
 
-      // Vertical Jump, Gravity & Multi-Level Ground Elevation (Canals, Ramps & Underground Tunnels!)
+      // Vertical Jump, Gravity, 3D Jump-On-Objects & Multi-Level Ground Elevation (Crates, Cars, Tables, Canals & Subways!)
       const house = this.world.getHouseAt(this.player.pos.x, this.player.pos.z);
-      const groundY = typeof this.world.getGroundY === 'function' ? this.world.getGroundY(this.player.pos.x, this.player.pos.z) : 0;
+      const supportY = typeof this.world.getSupportY === 'function'
+        ? this.world.getSupportY(this.player.pos.x, this.player.pos.z, this.player.pos.y, PLAYER_RADIUS * 0.85)
+        : (typeof this.world.getGroundY === 'function' ? this.world.getGroundY(this.player.pos.x, this.player.pos.z) : 0);
+      const groundY = supportY;
       this.player.jumpCooldown = Math.max(0, (this.player.jumpCooldown || 0) - dt);
       if (this.player.grounded) {
-        // Smoothly hug slopes/ramps down into canals and undergrounds without snapping!
-        const dyG = groundY - this.player.pos.y;
-        if (Math.abs(dyG) < 1.35) {
-          this.player.pos.y += dyG * (1 - Math.exp(-18 * dt));
-        } else if (dyG < -1.35) {
+        const dyG = supportY - this.player.pos.y;
+        if (dyG >= -0.34 && dyG <= 0.45) {
+          // Smoothly hug ramps, curbs & low step-ups onto props without snapping!
+          this.player.pos.y += dyG * (1 - Math.exp(-20 * dt));
+        } else if (dyG < -0.34) {
+          // Stepped off the edge of a crate, car, table, or ledge -> fall naturally under gravity!
           this.player.grounded = false;
         } else {
-          this.player.pos.y = groundY;
+          this.player.pos.y = supportY;
         }
       }
       if (!this.player.grounded || this.player.vy !== 0) {
         this.player.vy -= 21.0 * dt;
         this.player.pos.y += this.player.vy * dt;
-        if (this.player.pos.y <= groundY) {
+        const landY = typeof this.world.getSupportY === 'function'
+          ? this.world.getSupportY(this.player.pos.x, this.player.pos.z, this.player.pos.y, PLAYER_RADIUS * 0.85)
+          : supportY;
+        if (this.player.pos.y <= landY && this.player.vy <= 0) {
           const impact = Math.min(1, Math.abs(this.player.vy) / 8.0);
-          this.player.pos.y = groundY;
+          this.player.pos.y = landY;
           this.player.vy = 0;
           this.player.grounded = true;
           this.player.landDip = -0.08 * impact;
-          this.audio.playLand(Boolean(house) || groundY < -0.5, impact);
+          this.audio.playLand(Boolean(house) || landY !== 0, impact);
         }
       }
       this.player.landDip = (this.player.landDip || 0) * Math.exp(-14 * dt);
@@ -5041,8 +5335,11 @@ class BlackoutGame {
         );
       }
 
-      // Drop camera from standing/jumping eye height down to floor level (0.22m) and roll sideways (~78°)
-      const floorY = 0.22;
+      // Drop camera from standing/jumping eye height down to actual surface level (+0.22m) and roll sideways (~78°)
+      const deathGroundY = typeof this.world.getSupportY === 'function'
+        ? this.world.getSupportY(this.player.pos.x, this.player.pos.z, this.player.pos.y, PLAYER_RADIUS * 0.8)
+        : (typeof this.world.getGroundY === 'function' ? this.world.getGroundY(this.player.pos.x, this.player.pos.z) : 0);
+      const floorY = deathGroundY + 0.22;
       const curY = this.player.deathStartY + (floorY - this.player.deathStartY) * dropEase;
       const rollEase = Math.min(1, Math.pow(t, 1.45));
       const targetRoll = this.player.deathRollDir * 1.36;
@@ -5053,12 +5350,12 @@ class BlackoutGame {
       const sx = this.player.shake > 0 ? (Math.random() - 0.5) * this.player.shake * 0.07 : 0;
       const sy = this.player.shake > 0 ? (Math.random() - 0.5) * this.player.shake * 0.07 : 0;
 
-      this.player.pos.y = Math.max(0, this.player.pos.y - dt * 6.0);
+      this.player.pos.y = Math.max(deathGroundY, this.player.pos.y - dt * 6.0);
       this.player.roll = curRoll;
       this.player.pitch = curPitch;
       this.player.bloodAlpha = Math.max(this.player.bloodAlpha, 0.55 + 0.25 * Math.min(1, dropEase));
 
-      this.camera.position.set(this.player.pos.x + sx, Math.max(0.18, curY + sy), this.player.pos.z);
+      this.camera.position.set(this.player.pos.x + sx, Math.max(deathGroundY + 0.18, curY + sy), this.player.pos.z);
       this.camera.rotation.set(curPitch, this.player.yaw, curRoll);
 
       // Keep flashlight softly shining sideways along the ground from the fallen character
@@ -6100,7 +6397,9 @@ class BlackoutGame {
       const d = Math.hypot(p.pos.x - this.player.pos.x, p.pos.z - this.player.pos.z);
       if (d < bestDist) {
         bestDist = d;
-        const tag = p.kind === 'weapon' ? 'PICK UP GUN' : p.kind === 'relic' ? 'DESTROY' : 'PICK UP';
+        const tag = p.kind === 'backpack' ? 'UPGRADE BAG'
+          : p.kind === 'weapon' ? `PICK UP (${getWeaponBagSlots(p.weaponId)} SLOT)`
+          : p.kind === 'relic' ? 'DESTROY' : 'PICK UP';
         best = { isPickup: true, id: p.id, tag, label: p.label };
       }
     }
@@ -6115,10 +6414,12 @@ class BlackoutGame {
         let tag = 'ACTIVATE';
         if (inter.id === 'nmo_gate_1') {
           tag = (this.selectedMapId === 'nmo_shelter' || this.selectedMapId === 'nmo_subway') ? 'SWIPE CARD'
-            : this.selectedMapId === 'nmo_canals' ? 'CRANK GATE' : 'CUT CHAIN';
+            : this.selectedMapId === 'nmo_canals' ? 'CRANK GATE'
+            : this.selectedMapId === 'nmo_asylum' ? 'UNLOCK GATE' : 'CUT CHAIN';
         } else if (inter.id === 'nmo_gate_3') {
           tag = this.selectedMapId === 'nmo_shelter' ? 'OVERRIDE'
             : this.selectedMapId === 'nmo_canals' ? 'BREAK LOCK'
+            : this.selectedMapId === 'nmo_asylum' ? 'SHEAR LOCK'
             : this.selectedMapId === 'nmo_subway' ? 'CUT LOCK' : 'PRY GATE';
         } else if (inter.id === 'nmo_gate_4') {
           tag = (this.selectedMapId === 'nmo_shelter' || this.selectedMapId === 'nmo_subway') ? 'WELD LOCK' : 'PLANT C4';

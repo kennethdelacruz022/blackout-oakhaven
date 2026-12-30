@@ -725,6 +725,7 @@
       <div class="hud-top-right">
         <canvas id="radar-canvas" width="110" height="110"></canvas>
         <div class="hud-top-btns">
+          <button id="btn-hud-bag" class="hud-icon-btn hud-bag-btn" title="Backpack [B]">🎒<span id="hud-bag-cap" class="hud-bag-cap">5/10</span></button>
           <button id="btn-hud-scoreboard" class="hud-icon-btn" title="Scoreboard [TAB]">📊</button>
           <button id="btn-hud-comms" class="hud-icon-btn" title="Quick Radio">📻</button>
           <button id="btn-hud-pause" class="hud-icon-btn" title="Pause / Settings">⚙</button>
@@ -922,6 +923,37 @@
         <span id="sb-footer-left">Squad Total Kills: 0</span>
         <span id="sb-footer-right">Tap 📊 or press TAB to toggle</span>
       </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 7B. LEVELED BACKPACK & INVENTORY MODAL (HUD 🎒 / B)                    -->
+  <!-- ===================================================================== -->
+  <section id="backpack-overlay" class="screen modal hidden">
+    <div class="bag-shell">
+      <div class="sb-header">
+        <div>
+          <h3>🎒 TACTICAL BACKPACK</h3>
+          <div id="bag-subtitle" class="sb-sub">Manage weapons &amp; supplies — drop gear when your bag is full</div>
+        </div>
+        <button id="btn-close-bag" type="button" class="btn btn-primary btn-xs">CLOSE</button>
+      </div>
+      <div class="bag-tier-bar">
+        <div class="bag-tier-top">
+          <span id="bag-tier-name" style="color:#9fb6cc;">LV.1 SMALL POUCH</span>
+          <span id="bag-capacity-text">5 / 10 SLOTS</span>
+        </div>
+        <div class="bag-meter-track">
+          <div id="bag-meter-fill" class="bag-meter-fill" style="width:50%"></div>
+        </div>
+      </div>
+      <div class="bag-body">
+        <div class="bag-sec-title">CARRIED WEAPONS</div>
+        <div id="bag-weapons-list" class="bag-grid"></div>
+        <div class="bag-sec-title" style="margin-top:4px;">MEDICAL &amp; SUPPLIES</div>
+        <div id="bag-supplies-list" class="bag-grid"></div>
+      </div>
+      <div class="bag-tip">Scavenge 🎒 Lv.2 Daypacks, Lv.3 Rucksacks &amp; Lv.4 Spec-Ops Packs across buildings &amp; undergrounds to carry more!</div>
     </div>
   </section>
 

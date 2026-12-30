@@ -1,7 +1,24 @@
 // BLACKOUT: OAKHAVEN — Core Configuration, Weapons, Graphics Presets & 8 Cry of Fear Missions
 
-export const GAME_VERSION = '3.4.0';
+export const GAME_VERSION = '3.5.0';
 export const MAX_PLAYERS = 4;
+
+export const BACKPACK_LEVELS = {
+  1: { level: 1, name: 'LV.1 SMALL POUCH',        capacity: 10, color: '#9fb6cc', desc: 'Starter waist pouch (10 slots).' },
+  2: { level: 2, name: 'LV.2 TACTICAL DAYPACK',   capacity: 18, color: '#4fc3f7', desc: 'Medium survival pack (18 slots).' },
+  3: { level: 3, name: 'LV.3 MILITARY RUCKSACK',  capacity: 26, color: '#6ce8a0', desc: 'Large combat rucksack (26 slots).' },
+  4: { level: 4, name: 'LV.4 SPEC-OPS HEAVY PACK',capacity: 36, color: '#ffd166', desc: 'Maximum-capacity spec-ops pack (36 slots).' }
+};
+
+export function getWeaponBagSlots(weaponId) {
+  const heavy4 = { m249: 1, rpk: 1, sniper: 1, barrett: 1 };
+  const med3   = { shotgun: 1, spas12: 1, aa12: 1, rifle: 1, m4a1: 1, scar: 1 };
+  const sm2    = { fireaxe: 1, deagle: 1, revolver: 1, smg: 1, ump45: 1, vector: 1, mp7: 1, p90: 1 };
+  if (heavy4[weaponId]) return 4;
+  if (med3[weaponId]) return 3;
+  if (sm2[weaponId]) return 2;
+  return 1;
+}
 
 export function generateFriendId() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -369,13 +386,144 @@ export const WEAPONS = {
     adsFov: 24,
     sound: 'barrett',
     desc: 'Semi-auto .50 BMG anti-materiel rifle. Obliterates Wardens through blackout fog.'
+  },
+  machete: {
+    id: 'machete',
+    name: 'Kukri Combat Machete',
+    shortName: 'MACHETE',
+    slot: 16,
+    type: 'melee',
+    damage: 86,
+    range: 2.75,
+    fireRate: 0.50,
+    magSize: 0,
+    reserveMax: 0,
+    reloadTime: 0,
+    spread: 0,
+    adsSpread: 0,
+    recoil: 0.015,
+    pellets: 1,
+    auto: false,
+    adsFov: 66,
+    sound: 'knife',
+    desc: 'Curved heavy steel kukri machete. Fast silent decapitation slashes with zero ammo.'
+  },
+  glock19: {
+    id: 'glock19',
+    name: 'Glock 19 Tactical',
+    shortName: 'GLOCK 19',
+    slot: 17,
+    type: 'gun',
+    damage: 38,
+    range: 58,
+    fireRate: 0.19,
+    magSize: 17,
+    reserveMax: 102,
+    startReserve: 51,
+    reloadTime: 1.4,
+    spread: 0.016,
+    adsSpread: 0.004,
+    recoil: 0.024,
+    pellets: 1,
+    auto: false,
+    adsFov: 56,
+    sound: 'glock19',
+    desc: 'Polymer-frame 17-round 9mm tactical sidearm with ultra-fast reload & crisp trigger.'
+  },
+  mp7: {
+    id: 'mp7',
+    name: 'HK MP7A1 PDW',
+    shortName: 'MP7A1',
+    slot: 18,
+    type: 'gun',
+    damage: 33,
+    range: 64,
+    fireRate: 0.078,
+    magSize: 40,
+    reserveMax: 200,
+    startReserve: 120,
+    reloadTime: 1.85,
+    spread: 0.022,
+    adsSpread: 0.007,
+    recoil: 0.020,
+    pellets: 1,
+    auto: true,
+    adsFov: 53,
+    sound: 'mp7',
+    desc: '4.6mm compact spec-ops PDW with 40-round mag and laser-flat automatic recoil.'
+  },
+  p90: {
+    id: 'p90',
+    name: 'FN P90 5.7mm PDW',
+    shortName: 'FN P90',
+    slot: 19,
+    type: 'gun',
+    damage: 35,
+    range: 68,
+    fireRate: 0.072,
+    magSize: 50,
+    reserveMax: 250,
+    startReserve: 150,
+    reloadTime: 2.15,
+    spread: 0.024,
+    adsSpread: 0.007,
+    recoil: 0.021,
+    pellets: 1,
+    auto: true,
+    adsFov: 52,
+    sound: 'p90',
+    desc: 'Iconic bullpup 5.7mm PDW with 50-round top-fed magazine. Shreds dark hallways.'
+  },
+  aa12: {
+    id: 'aa12',
+    name: 'AA-12 Auto Shotgun',
+    shortName: 'AA-12',
+    slot: 20,
+    type: 'gun',
+    damage: 24,
+    range: 28,
+    fireRate: 0.24,
+    magSize: 20,
+    reserveMax: 80,
+    startReserve: 40,
+    reloadTime: 2.85,
+    spread: 0.072,
+    adsSpread: 0.045,
+    recoil: 0.055,
+    pellets: 6,
+    auto: true,
+    adsFov: 56,
+    sound: 'aa12',
+    desc: 'Full-auto 20-round drum-fed 12-gauge combat shotgun. Devastating horde clearer.'
+  },
+  rpk: {
+    id: 'rpk',
+    name: 'RPK-74 Squad LMG',
+    shortName: 'RPK-74',
+    slot: 21,
+    type: 'gun',
+    damage: 54,
+    range: 96,
+    fireRate: 0.105,
+    magSize: 75,
+    reserveMax: 225,
+    startReserve: 150,
+    reloadTime: 3.1,
+    spread: 0.032,
+    adsSpread: 0.011,
+    recoil: 0.046,
+    pellets: 1,
+    auto: true,
+    adsFov: 50,
+    sound: 'rpk',
+    desc: 'Heavy-barrel 75-round drum LMG. Sustained high-caliber firepower for deep sectors.'
   }
 };
 
 export const WEAPON_ORDER = [
-  'knife', 'fireaxe', 'pistol', 'deagle', 'revolver',
-  'shotgun', 'spas12', 'smg', 'ump45', 'vector',
-  'rifle', 'm4a1', 'scar', 'm249', 'sniper', 'barrett'
+  'knife', 'machete', 'fireaxe', 'pistol', 'glock19', 'deagle', 'revolver',
+  'shotgun', 'spas12', 'aa12', 'smg', 'mp7', 'ump45', 'vector', 'p90',
+  'rifle', 'm4a1', 'scar', 'rpk', 'm249', 'sniper', 'barrett'
 ];
 
 export const MAPS = [
@@ -384,7 +532,7 @@ export const MAPS = [
     name: 'OAKHAVEN TOWN',
     banner: 'OAKHAVEN QUARANTINE — 288m + CANALS & SUBWAY',
     subtitle: '37 Buildings • 288m + Undergrounds',
-    description: 'Massive 288m×288m quarantined town (37 buildings) encircled by North/South Flooded Canals (-3.2m), West Underground Subway Tunnel (-3.4m), and East Sewer Catacombs!'
+    description: 'Massive 288m×288m quarantined town (37 buildings) with winding alleys, jumpable roadblocks, North/South Flooded Canals (-3.2m), West Subway Tunnel (-3.4m), and East Sewer Catacombs!'
   },
   {
     id: 'hospital',
@@ -398,7 +546,7 @@ export const MAPS = [
     name: 'IRONWORKS DOCKS',
     banner: 'IRONWORKS HARBOR — 288m + CANALS & TUNNELS',
     subtitle: '37 Facilities • 288m + Canals',
-    description: 'Sprawling 288m×288m blackout harbor (37 buildings) packed with container mazes, massive Flooded Shipping Canals, Underground Rail Tunnels, and Sewer Catacombs.'
+    description: 'Sprawling 288m×288m blackout harbor (37 buildings) packed with jumpable container mazes, massive Flooded Shipping Canals, Underground Rail Tunnels, and Sewer Catacombs.'
   },
   {
     id: 'suburbs',
@@ -415,36 +563,58 @@ export const MAPS = [
     description: 'Colossal 288m×288m military rail yard (37 bunkers) linked to a 1,000m perimeter ring of Flooded Canals, Underground Subway Tunnels, and Deep Sewer Catacombs.'
   },
   {
+    id: 'asylum',
+    name: 'BLACKWOOD ASYLUM',
+    banner: 'BLACKWOOD PSYCHIATRIC ASYLUM — HORROR COMPOUND',
+    subtitle: '☠ SCARY • 37 Dark Wards & Morgue',
+    description: 'Terrifying 288m×288m abandoned psychiatric asylum compound (37 crumbling wards, blood-flicker corridors, electroshock pavilion & morgue) ringed by flooded canals and deep underground tunnels!'
+  },
+  {
+    id: 'catacombs',
+    name: 'CURSED CEMETERY',
+    banner: 'HOLLOWBONE CEMETERY & CRYPT — NIGHTMARE FOG',
+    subtitle: '☠ SCARY • 37 Crypts & Bone Catacombs',
+    description: 'Eerie moonlit 288m×288m gothic graveyard & bone crypts (37 stone mausoleums, ruined cathedral, jumpable tombs, fog-choked winding lanes) over massive sunken underground catacombs!'
+  },
+  {
     id: 'nmo_broadway',
     name: 'NMO: BROADWAY ESCAPE',
     mode: 'nmo',
-    banner: 'BROADWAY DISTRICT — 5-SECTOR MARATHON',
-    subtitle: '★ NMRiH 7-Stage • 4 Gates • 244m',
-    description: 'Long No More Room in Hell marathon (244m, 22 buildings, 4 locked gates): Cut the chained gate, scavenge 3 Gas Cans for the Generator, pry open the Checkpoint Gate, gather 2 C4 Cores to blast the barricade, and hold Evac Plaza for 60s!'
+    banner: 'BROADWAY DISTRICT — 152m×244m MULTI-WING MARATHON',
+    subtitle: '★ NMRiH 7-Stage • 32 Buildings • Wide',
+    description: 'Expanded non-linear No More Room in Hell marathon (152m×244m, 32 buildings with branching side-streets & alleys): Cut the gate, fuel the Generator, pry Checkpoint 3, blast the Barricade, and hold Evac!'
   },
   {
     id: 'nmo_shelter',
     name: 'NMO: SHELTER 13',
     mode: 'nmo',
-    banner: 'SHELTER 13 — 5-SECTOR MARATHON',
-    subtitle: '★ NMRiH 7-Stage • 4 Airlocks • 244m',
-    description: 'Deep underground No More Room in Hell bunker marathon (244m, 22 rooms, 4 blast barriers): Swipe Airlock A, restore Reactor Power with 3 Fuse Packs, override Bulkhead C, find 2 Welding Tanks for the Escape Grate, and hold the Surface Lift for 65s!'
+    banner: 'SHELTER 13 — 152m×244m MULTI-WING BUNKER',
+    subtitle: '★ NMRiH 7-Stage • 32 Rooms • Wide',
+    description: 'Sprawling underground No More Room in Hell bunker complex (152m×244m, 32 rooms across central & outer service wings, 4 blast airlocks): Swipe Airlock A, restore Reactor Power, override Bulkhead C, weld the Grate, and hold the Lift!'
   },
   {
     id: 'nmo_canals',
     name: 'NMO: FLOODED CANALS',
     mode: 'nmo',
-    banner: 'FLOODED CANALS — 5-SECTOR NMRiH MARATHON',
-    subtitle: '★ NMRiH Sunken Canal • 4 Floodgates',
-    description: 'Massive sunken Flooded Drainage Canal escape (244m, 22 canal structures, 4 floodgates): Open Floodgate 1 with the Sluice Wrench, scavenge 3 Pump Batteries to raise Sluice 2, break Canal Lock 3, plant 2 C4 Charges on the Collapsed Dam, and hold Evac Dock for 65s!'
+    banner: 'FLOODED CANALS — 152m×244m MULTI-WING ESCAPE',
+    subtitle: '★ NMRiH Sunken Canal • 32 Buildings',
+    description: 'Expanded sunken Flooded Canal district (152m×244m, 32 structures across central canal & wide east/west dockyard wings, 4 floodgates): Crank Floodgate 1, power Sluice 2, break Lock 3, detonate the Dam, and hold Evac Dock!'
   },
   {
     id: 'nmo_subway',
     name: 'NMO: SUBWAY UNDERGROUND',
     mode: 'nmo',
-    banner: 'SUBWAY LEVEL B2 — 5-SECTOR NMRiH MARATHON',
-    subtitle: '★ NMRiH Underground • 4 Bulkheads',
-    description: 'Claustrophobic enclosed Underground Subway & Catacomb marathon (244m, 22 subterranean rooms, sunken rail pit): Swipe the Metro Keycard, restore Third-Rail Power with 3 Cells, cut Bulkhead C, weld open the Surface Hatch with 2 Tanks, and hold for 70s!'
+    banner: 'SUBWAY LEVEL B2 — 152m×244m UNDERGROUND',
+    subtitle: '★ NMRiH Underground • 32 Sub-Rooms',
+    description: 'Massive multi-wing Underground Subway & Catacomb labyrinth (152m×244m, 32 subterranean rooms, sunken rail pit & branching service tunnels): Swipe Metro Keycard, power Third-Rail, cut Bulkhead C, weld the Surface Hatch, and hold!'
+  },
+  {
+    id: 'nmo_asylum',
+    name: 'NMO: ABANDONED ASYLUM',
+    mode: 'nmo',
+    banner: 'BLACKWOOD ASYLUM LOCKDOWN — ☠ HORROR ESCAPE',
+    subtitle: '☠ SCARY NMRiH • 32 Wards + Morgue',
+    description: 'Nightmare multi-wing psychiatric asylum escape (152m×244m, 32 haunted patient wards, sunken -2.0m Morgue Corridor, blood-flicker strobes & 4 lockdown gates): Unlock Cellblock 1, restore Asylum Power, breach Isolation Wing, blast the Gate, and hold Helipad Evac!'
   }
 ];
 
@@ -584,6 +754,40 @@ export const NMO_OBJECTIVES = {
     extractId: 'nmo_extract',
     extractName: 'SURFACE ESCAPE SHAFT',
     extractHoldText: 'HOLD SURFACE ESCAPE SHAFT AGAINST DOUBLE WARDENS!'
+  },
+  nmo_asylum: {
+    mapName: 'NMO: ABANDONED ASYLUM',
+    extractTime: 70,
+    tool1Id: 'nmo_tool_1',
+    tool1Name: 'WARDEN MASTER KEYRING',
+    tool1Hint: 'Search Intake Reception Ward (Sector 1 West)',
+    gate1Id: 'nmo_gate_1',
+    gate1Name: 'CELLBLOCK IRON GATE A',
+    gate1Action: 'UNLOCK CELLBLOCK GATE A',
+    gate1Sfx: 'door',
+    partName: 'ASYLUM FUSE CARTRIDGE',
+    partsNeeded: 3,
+    genId: 'nmo_gen',
+    genName: 'BASEMENT POWER BREAKER',
+    gate2Id: 'nmo_gate_2',
+    gate2Name: 'MORGUE SECURITY SHUTTER B',
+    gate2Sfx: 'door',
+    tool2Id: 'nmo_tool_2',
+    tool2Name: 'SURGICAL BOLT SHEARS',
+    tool2Hint: 'Search Autopsy & Electroshock Wing (Sector 3)',
+    gate3Id: 'nmo_gate_3',
+    gate3Name: 'ISOLATION LOCKDOWN GATE C',
+    gate3Action: 'SHEAR ISOLATION CHAINS',
+    gate3Sfx: 'boltcut',
+    breachPartName: 'BREACHING CHARGE PACK',
+    breachPartsNeeded: 2,
+    gate4Id: 'nmo_gate_4',
+    gate4Name: 'BARRICADED COURTYARD GATE',
+    gate4Action: 'DETONATE COURTYARD GATE',
+    gate4Sfx: 'c4',
+    extractId: 'nmo_extract',
+    extractName: 'ASYLUM HELIPAD BEACON',
+    extractHoldText: 'HOLD ASYLUM COURTYARD HELIPAD AGAINST NIGHTMARE WARDENS!'
   }
 };
 
