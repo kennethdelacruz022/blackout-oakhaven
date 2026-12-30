@@ -35,6 +35,9 @@ class BlackoutGame {
     this.pttTouchId = null;
     this.pttKeyDown = false;
     this._lastVoiceOfflineHintAt = 0;
+    this.hudChatOpen = false;
+    this._hudChatMsgs = [];
+    this._hudChatUnread = 0;
     this.voice = new SquadVoiceChat({
       onFrame: (b64, sr) => {
         if (this.net && this.net.isOnline) {
@@ -2126,7 +2129,7 @@ class BlackoutGame {
       this._handleWorldInteract(msg.targetId);
     } else if (msg.t === 'chat') {
       this.audio.playRadioStatic();
-      this._addFeed(`[${msg.name}] ${msg.text}`, 'ok');
+      this._onInGameChatMsg(msg.name || msg.id || 'SQUAD', msg.text, false, msg.ts || Date.now());
     }
   }
 
@@ -2465,10 +2468,55 @@ class BlackoutGame {
 
     this._bindMultiTouchTap(document.getElementById('btn-hud-bag'), () => this._toggleBag());
     this._bindMultiTouchTap(document.getElementById('btn-hud-scoreboard'), () => this._toggleScoreboard());
+    this._bindMultiTouchTap(document.getElementById('btn-hud-chat'), () => this._toggleHudChat());
     this._bindMultiTouchTap(document.getElementById('btn-hud-pause'), () => this._pauseGame());
     this._bindMultiTouchTap(document.getElementById('btn-hud-comms'), () => {
       document.getElementById('comms-drawer').classList.toggle('hidden');
     });
+
+    document.getElementById('btn-hud-chat-close')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._toggleHudChat(false);
+    });
+    const sendHudChatInput = () => {
+      const inp = document.getElementById('input-hud-chat');
+      if (!inp) return;
+      const text = inp.value.trim();
+      inp.value = '';
+      if (text) this._sendInGameChat(text);
+      this._toggleHudChat(false);
+    };
+    document.getElementById('btn-hud-chat-send')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sendHudChatInput();
+    });
+    const hudChatInp = document.getElementById('input-hud-chat');
+    if (hudChatInp) {
+      hudChatInp.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          sendHudChatInput();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          this._toggleHudChat(false);
+        }
+      });
+    }
+    const hudChatQuick = document.getElementById('hud-chat-quick');
+    if (hudChatQuick) {
+      ['Follow me!', 'Need ammo!', 'Zombie behind!', 'Cover me!', 'Revive me!', 'Go to objective!'].forEach((phrase) => {
+        const qb = document.createElement('button');
+        qb.type = 'button';
+        qb.textContent = phrase;
+        qb.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._sendInGameChat(phrase);
+          this._toggleHudChat(false);
+        });
+        hudChatQuick.appendChild(qb);
+      });
+    }
 
     const commsDrawer = document.getElementById('comms-drawer');
     QUICK_COMMS.forEach((line) => {
@@ -2477,9 +2525,7 @@ class BlackoutGame {
       b.textContent = line;
       this._bindMultiTouchTap(b, () => {
         commsDrawer.classList.add('hidden');
-        this.audio.playRadioStatic();
-        this._addFeed(`[${this.settings.playerName}] ${line}`, 'ok');
-        this.net.send({ t: 'chat', name: this.settings.playerName, text: line });
+        this._sendInGameChat(line);
       });
       commsDrawer.appendChild(b);
     });
@@ -3167,6 +3213,17 @@ class BlackoutGame {
 
     window.addEventListener('keydown', (e) => {
       if (this.state !== 'playing') return;
+      const tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (this.hudChatOpen) {
+        if (e.code === 'Escape') { e.preventDefault(); this._toggleHudChat(false); }
+        return;
+      }
+      if (e.code === 'Enter' || e.code === 'KeyY') {
+        e.preventDefault();
+        this._toggleHudChat(true);
+        return;
+      }
       this.keys[e.code] = true;
       if (e.code === 'Space') { e.preventDefault(); this._tryJump(); }
       if (e.code === 'KeyF') btnFl.click();
@@ -4017,12 +4074,113 @@ class BlackoutGame {
     box.innerHTML = pills.join('');
   }
 
+  _toggleHudChat(force = null) {
+    const next = force !== null ? Boolean(force) : !this.hudChatOpen;
+    if (next && this.state !== 'playing') return;
+    this.hudChatOpen = next;
+    const box = document.getElementById('hud-chat-box');
+    if (box) box.classList.toggle('hidden', !next);
+    if (next) {
+      this._toggleScoreboard(false);
+      this._toggleBag(false);
+      document.getElementById('comms-drawer')?.classList.add('hidden');
+      this.fireHeld = false;
+      this.fireTouchId = null;
+      this._resetFloatingJoystick();
+      this.lookTouch.active = false;
+      this.lookTouch.id = null;
+      this._stopPtt();
+      this.keys = {};
+      document.exitPointerLock?.();
+      this._hudChatUnread = 0;
+      this._renderHudChat();
+      const inp = document.getElementById('input-hud-chat');
+      if (inp) setTimeout(() => inp.focus(), 30);
+    } else {
+      document.getElementById('input-hud-chat')?.blur();
+      this._renderHudChat();
+    }
+  }
+
+  _sendInGameChat(rawText) {
+    const text = String(rawText || '').trim().slice(0, 160);
+    if (!text) return;
+    const now = Date.now();
+    this.audio?.playRadioStatic?.();
+    this._onInGameChatMsg(this.settings.playerName, text, true, now);
+    if (this.net && this.net.isOnline) {
+      this.net.send({ t: 'chat', name: this.settings.playerName, text, ts: now });
+    }
+  }
+
+  _onInGameChatMsg(name, text, mine = false, ts = Date.now()) {
+    const cleanText = String(text || '').trim().slice(0, 160);
+    if (!cleanText) return;
+    const entry = {
+      name: String(name || 'SQUAD').slice(0, 16),
+      text: cleanText,
+      mine: Boolean(mine),
+      ts: ts || Date.now()
+    };
+    this._hudChatMsgs.push(entry);
+    if (this._hudChatMsgs.length > 60) this._hudChatMsgs.shift();
+    if (!mine && !this.hudChatOpen) {
+      this._hudChatUnread = Math.min(99, this._hudChatUnread + 1);
+    }
+    this._pushHudChatFeedLine(entry);
+    this._renderHudChat();
+  }
+
+  _pushHudChatFeedLine(entry) {
+    const feed = document.getElementById('hud-chat-feed');
+    if (!feed) return;
+    const row = document.createElement('div');
+    row.className = 'hud-chat-feed-line' + (entry.mine ? ' mine' : '');
+    row.innerHTML = `<span class="hcf-name">${this._escHtml(entry.name)}:</span>${this._escHtml(entry.text)}`;
+    feed.appendChild(row);
+    while (feed.children.length > 4) feed.firstChild.remove();
+    setTimeout(() => { row.style.opacity = '0'; }, 8500);
+    setTimeout(() => { row.remove(); }, 9000);
+  }
+
+  _renderHudChat() {
+    const badge = document.getElementById('hud-chat-badge');
+    if (badge) {
+      badge.textContent = String(this._hudChatUnread);
+      badge.classList.toggle('hidden', this._hudChatUnread <= 0 || this.hudChatOpen);
+    }
+    const modeTag = document.getElementById('hud-chat-mode-tag');
+    if (modeTag) {
+      modeTag.textContent = this.net?.isOnline
+        ? `(ROOM ${this.net.roomCode || 'LIVE'} • ${this.net.playerCount}/4)`
+        : '(SOLO / LOCAL)';
+    }
+    const log = document.getElementById('hud-chat-log');
+    if (!log) return;
+    if (!this._hudChatMsgs.length) {
+      log.innerHTML = '<div class="hud-chat-empty">No squad messages yet. Type below or tap a quick callout!</div>';
+      return;
+    }
+    log.innerHTML = this._hudChatMsgs.map((m) => {
+      const d = new Date(m.ts || Date.now());
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `<div class="hud-chat-msg${m.mine ? ' mine' : ''}"><span class="hcm-time">${hh}:${mm}</span><span class="hcm-name">${this._escHtml(m.name)}:</span>${this._escHtml(m.text)}</div>`;
+    }).join('');
+    log.scrollTop = log.scrollHeight;
+  }
+
   // =========================================================================
   // 8-MISSION ENGINE & SOLID PLAYER COLLISION
   // =========================================================================
   _startMission(fromHost = false, netSeed = null) {
     if (!fromHost && this._isGuestInOnlineRoom()) return;
     this.state = 'playing';
+    this._hudChatMsgs = [];
+    this._hudChatUnread = 0;
+    this._toggleHudChat(false);
+    const chatFeedEl = document.getElementById('hud-chat-feed');
+    if (chatFeedEl) chatFeedEl.innerHTML = '';
     this._showScreen('playing');
     this._resetFloatingJoystick();
 
@@ -4330,6 +4488,7 @@ class BlackoutGame {
   _pauseGame() {
     if (this.state !== 'playing') return;
     this._stopPtt();
+    this._toggleHudChat(false);
     this._toggleScoreboard(false);
     this._toggleBag(false);
     this.state = 'paused';
@@ -4359,6 +4518,7 @@ class BlackoutGame {
 
   _endMatch(victory) {
     this._stopPtt();
+    this._toggleHudChat(false);
     this.voice?.clearSpeakers();
     this._toggleScoreboard(false);
     this._toggleBag(false);

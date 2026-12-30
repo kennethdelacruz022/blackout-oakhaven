@@ -752,6 +752,7 @@
         <div class="hud-top-btns">
           <button id="btn-hud-bag" class="hud-icon-btn hud-bag-btn" title="Backpack [B]">🎒<span id="hud-bag-cap" class="hud-bag-cap">5/10</span></button>
           <button id="btn-hud-scoreboard" class="hud-icon-btn" title="Scoreboard [TAB]">📊</button>
+          <button id="btn-hud-chat" class="hud-icon-btn hud-chat-btn" title="In-Game Chat [Enter / Y]">💬<span id="hud-chat-badge" class="hud-chat-badge hidden">0</span></button>
           <button id="btn-hud-comms" class="hud-icon-btn" title="Quick Radio">📻</button>
           <button id="btn-hud-pause" class="hud-icon-btn" title="Pause / Settings">⚙</button>
         </div>
@@ -760,6 +761,23 @@
 
     <!-- Notification & Radio Feed -->
     <div id="hud-feed" class="hud-feed"></div>
+
+    <!-- Live In-Game Squad Chat Mini-Feed (recent messages auto-fade when chat is closed) -->
+    <div id="hud-chat-feed" class="hud-chat-feed"></div>
+
+    <!-- Interactive In-Game Squad Text Chat Box -->
+    <div id="hud-chat-box" class="hud-chat-box hidden">
+      <div class="hud-chat-hdr">
+        <span>💬 SQUAD CHAT <small id="hud-chat-mode-tag">(ONLINE)</small></span>
+        <button id="btn-hud-chat-close" type="button" class="hud-chat-close" title="Close Chat">✕</button>
+      </div>
+      <div id="hud-chat-log" class="hud-chat-log"></div>
+      <div id="hud-chat-quick" class="hud-chat-quick"></div>
+      <div class="hud-chat-input-row">
+        <input id="input-hud-chat" type="text" maxlength="160" placeholder="Type message to squad..." autocomplete="off" />
+        <button id="btn-hud-chat-send" type="button" class="btn btn-xs btn-primary">SEND</button>
+      </div>
+    </div>
 
     <!-- Quick Comms Drawer -->
     <div id="comms-drawer" class="comms-drawer hidden"></div>
