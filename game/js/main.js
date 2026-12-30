@@ -1906,12 +1906,18 @@ class BlackoutGame {
       for (const ed of msg.list || []) {
         seen.add(ed.id);
         let en = this.enemies.get(ed.id);
+        const gy = (this.world && typeof this.world.getGroundY === 'function') ? this.world.getGroundY(ed.x, ed.z) : 0;
+        const inHouse = (this.world && typeof this.world.getHouseAt === 'function') ? Boolean(this.world.getHouseAt(ed.x, ed.z)) : false;
+        const floorY = inHouse ? Math.max(gy, 0.17) : gy;
         if (!en && ed.a) {
           en = new HorrorEnemy(this.scene, this.textures, ed.id, ed.ty, ed.x, ed.z, this._diff);
+          en.pos.y = floorY;
+          en.targetPos.y = floorY;
+          en.group.position.copy(en.pos);
           this.enemies.set(ed.id, en);
         }
         if (en && en.alive) {
-          en.targetPos.set(ed.x, 0, ed.z);
+          en.targetPos.set(ed.x, floorY, ed.z);
           en.yaw = ed.y;
           en.hp = ed.h;
           if (ed.ak && en.attackAnim <= 0) en.triggerAttack(ed.as || 0);
@@ -4024,6 +4030,12 @@ class BlackoutGame {
     }
     const id = 'e_' + this.enemyIdSeq++;
     const en = new HorrorEnemy(this.scene, this.textures, id, type, sx, sz, this._diff);
+    const spawnGy = (this.world && typeof this.world.getGroundY === 'function') ? this.world.getGroundY(sx, sz) : 0;
+    const spawnHouse = (this.world && typeof this.world.getHouseAt === 'function') ? Boolean(this.world.getHouseAt(sx, sz)) : false;
+    const spawnFloorY = spawnHouse ? Math.max(spawnGy, 0.17) : spawnGy;
+    en.pos.y = spawnFloorY;
+    en.targetPos.y = spawnFloorY;
+    en.group.position.copy(en.pos);
     en.stuckTimer = 0;
     en.stuckStrikes = 0;
     en.indoorStuckTimer = 0;
@@ -4323,6 +4335,13 @@ class BlackoutGame {
   // Moves a dead zombie into persistent ragdoll corpses (NEVER vanishes immediately!) + spawns expanding crimson blood pool!
   _transitionToCorpse(en, hitDir = null, knockForce = 3.4, isHeadshot = false) {
     if (!en) return;
+    const house = this.world.getHouseAt(en.pos.x, en.pos.z);
+    const groundY = typeof this.world.getGroundY === 'function' ? this.world.getGroundY(en.pos.x, en.pos.z) : 0;
+    const floorY = house ? Math.max(groundY, 0.17) : groundY;
+    if (!Number.isFinite(en.pos.y) || Math.abs(en.pos.y - floorY) > 0.55) {
+      en.pos.y = floorY;
+      en.group.position.y = floorY;
+    }
     if (!en.isRagdoll) en.startRagdoll(hitDir, knockForce, isHeadshot);
     this.enemies.delete(en.id);
     this.corpses.push(en);
@@ -4331,11 +4350,10 @@ class BlackoutGame {
       const oldest = this.corpses.shift();
       oldest.dispose();
     }
-    const house = this.world.getHouseAt(en.pos.x, en.pos.z);
-    const poolY = house ? 0.18 : 0.04;
+    const poolY = house ? Math.max(groundY, 0.17) + 0.015 : groundY + 0.03;
     this.weapons.spawnBloodPool(en.pos.x, en.pos.z, en.type === 'warden' ? 2.4 : isHeadshot ? 1.85 : 1.45, poolY);
     if (isHeadshot) {
-      this.weapons.spawnImpact(new THREE.Vector3(en.pos.x, 1.55, en.pos.z), true, hitDir, true);
+      this.weapons.spawnImpact(new THREE.Vector3(en.pos.x, floorY + 1.55, en.pos.z), true, hitDir, true);
     }
   }
 
@@ -6207,7 +6225,10 @@ class BlackoutGame {
     } else {
       const netK = 1 - Math.exp(-12 * dt);
       for (const en of this.enemies.values()) {
-        if (en.alive) en.pos.lerp(en.targetPos, netK);
+        if (en.alive) {
+          en.pos.x += (en.targetPos.x - en.pos.x) * netK;
+          en.pos.z += (en.targetPos.z - en.pos.z) * netK;
+        }
       }
     }
 

@@ -809,6 +809,7 @@ export class HorrorEnemy {
     const torsoGrp = new THREE.Group();
     torsoGrp.position.set(0, isCrawler ? 0.36 : 0.84 * s, 0);
     if (isCrawler) torsoGrp.rotation.x = 1.05;
+    this.torsoGrp = torsoGrp;
 
     const torsoMesh = new THREE.Mesh(getAnatomicalTorsoGeo(true), torsoClothMat);
     torsoMesh.scale.setScalar(s);
@@ -988,11 +989,11 @@ export class HorrorEnemy {
       : new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     if (dir.lengthSq() < 0.001) dir.set(0, 0, -1);
     const speed = Math.min(7.5, knockForce * (this.type === 'warden' ? 0.5 : 1.0));
-    this.ragdoll.vel.set(dir.x * speed, 1.5 + Math.random() * 1.1, dir.z * speed);
+    this.ragdoll.vel.set(dir.x * speed, 0.65 + Math.random() * 0.45, dir.z * speed);
 
     const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const dot = dir.dot(forward);
-    this.ragdoll.fallDir = dot <= 0.25 ? 1 : -1;
+    this.ragdoll.fallDir = this.type === 'crawler' ? -1 : (dot <= 0.25 ? 1 : -1);
     this.ragdoll.pitch = 0;
     this.ragdoll.pitchVel = this.ragdoll.fallDir * (3.6 + Math.random() * 2.2);
     this.ragdoll.roll = 0;
@@ -1038,34 +1039,49 @@ export class HorrorEnemy {
 
         const nextX = this.pos.x + r.vel.x * dt;
         const nextZ = this.pos.z + r.vel.z * dt;
-        if (world) world.resolveMovement(this.pos, nextX, nextZ, 0.48);
+        if (world) world.resolveMovement(this.pos, nextX, nextZ, 0.48, this.pos.y);
         else { this.pos.x = nextX; this.pos.z = nextZ; }
 
-        r.vel.y -= 14.5 * dt;
+        const sampleFloorY = (sx, sz) => {
+          const gy = (world && typeof world.getGroundY === 'function') ? world.getGroundY(sx, sz) : 0;
+          const house = (world && typeof world.getHouseAt === 'function') ? Boolean(world.getHouseAt(sx, sz)) : false;
+          return house ? Math.max(gy, 0.17) : gy;
+        };
+        const floorY = sampleFloorY(this.pos.x, this.pos.z);
+
+        // Conform corpse pitch to ramps/slopes so head & torso never float over a slope or step!
+        const bodyLen = 1.35 * this.scale;
+        const headX = this.pos.x + r.fallDir * Math.sin(this.smoothYaw) * bodyLen;
+        const headZ = this.pos.z + r.fallDir * Math.cos(this.smoothYaw) * bodyLen;
+        const headFloorY = sampleFloorY(headX, headZ);
+        const slopeDelta = Math.abs(headFloorY - floorY) <= 1.25 ? (headFloorY - floorY) : 0;
+        const slopeAngle = Math.max(-0.55, Math.min(0.55, Math.atan2(slopeDelta, bodyLen)));
+
+        r.vel.y -= 18.5 * dt;
         this.pos.y += r.vel.y * dt;
-        if (this.pos.y <= 0.14) {
-          this.pos.y = 0.14;
-          if (Math.abs(r.vel.y) > 0.8) {
-            r.vel.y = Math.abs(r.vel.y) * 0.24;
-            r.vel.x *= 0.55; r.vel.z *= 0.55;
+        if (this.pos.y <= floorY) {
+          this.pos.y = floorY;
+          if (Math.abs(r.vel.y) > 1.2) {
+            r.vel.y = Math.abs(r.vel.y) * 0.16;
+            r.vel.x *= 0.52; r.vel.z *= 0.52;
           } else {
             r.vel.y = 0;
-            r.vel.x *= Math.pow(0.02, dt); r.vel.z *= Math.pow(0.02, dt);
+            r.vel.x *= Math.pow(0.015, dt); r.vel.z *= Math.pow(0.015, dt);
           }
         }
 
-        const targetPitch = r.fallDir * (Math.PI * 0.485);
+        const targetPitch = r.fallDir * (Math.PI * 0.5 - slopeAngle);
         r.pitch += r.pitchVel * dt;
         if ((r.fallDir > 0 && r.pitch > targetPitch) || (r.fallDir < 0 && r.pitch < targetPitch)) {
           r.pitch = targetPitch;
-          r.pitchVel = -r.pitchVel * 0.25;
+          r.pitchVel = -r.pitchVel * 0.18;
         } else {
-          r.pitchVel += r.fallDir * 9.5 * dt;
+          r.pitchVel += r.fallDir * 11.5 * dt;
         }
 
         r.roll += r.rollVel * dt;
         r.rollVel *= Math.pow(0.08, dt);
-        r.roll = Math.max(-0.55, Math.min(0.55, r.roll));
+        r.roll = Math.max(-0.45, Math.min(0.45, r.roll));
 
         const limbK = 1 - Math.exp(-7.5 * dt);
         this.armL.rotation.x += (r.targetArmL.x - this.armL.rotation.x) * limbK;
@@ -1079,10 +1095,24 @@ export class HorrorEnemy {
         this.headGroup.rotation.x += (r.targetHead.x - this.headGroup.rotation.x) * limbK;
         this.headGroup.rotation.z += (r.targetHead.z - this.headGroup.rotation.z) * limbK;
 
+        // Flatten hunched crawler torso & head so dead crawlers rest flush on the floor instead of hovering
+        if (this.type === 'crawler' && this.torsoGrp) {
+          this.torsoGrp.rotation.x += (0 - this.torsoGrp.rotation.x) * limbK;
+          this.torsoGrp.position.y += (0.72 * this.scale - this.torsoGrp.position.y) * limbK;
+          this.headGroup.position.y += (1.10 * this.scale - this.headGroup.position.y) * limbK;
+          this.headGroup.position.z += (-0.06 * this.scale - this.headGroup.position.z) * limbK;
+          if (this.neckStump) {
+            this.neckStump.position.y += (1.06 * this.scale - this.neckStump.position.y) * limbK;
+            this.neckStump.position.z += (-0.05 * this.scale - this.neckStump.position.z) * limbK;
+          }
+        }
+
+        const flushOffset = Math.abs(Math.sin(r.pitch)) * 0.065 * this.scale;
         this.group.position.copy(this.pos);
         this.group.rotation.y = this.smoothYaw;
         this.bodyPivot.rotation.set(r.pitch, 0, r.roll);
-        this.bodyPivot.position.y = Math.abs(Math.sin(r.pitch)) * 0.16 * this.scale;
+        // Keep corpse flush on floor (single thin half-torso thickness offset, ZERO floating gap!)
+        this.bodyPivot.position.y = flushOffset;
 
         if (this.hitFlash > 0) {
           this.hitFlash -= dt;
@@ -1097,7 +1127,16 @@ export class HorrorEnemy {
           if (this.torsoMesh) this.torsoMesh.material = this._torsoBaseMat;
         }
 
-        if (this.ragdollTime > 1.85 && Math.hypot(r.vel.x, r.vel.z) < 0.05) {
+        const onFloor = this.pos.y <= floorY + 0.02 && Math.abs(r.vel.y) < 0.05;
+        const pitchFlat = Math.abs(r.pitch - targetPitch) < 0.08 && Math.abs(r.pitchVel) < 0.35;
+        if ((this.ragdollTime > 1.4 && onFloor && pitchFlat && Math.hypot(r.vel.x, r.vel.z) < 0.05) || (this.ragdollTime > 3.2 && onFloor)) {
+          this.pos.y = floorY;
+          r.vel.set(0, 0, 0);
+          r.pitch = targetPitch;
+          r.pitchVel = 0;
+          this.group.position.copy(this.pos);
+          this.bodyPivot.rotation.set(r.pitch, 0, r.roll);
+          this.bodyPivot.position.y = Math.abs(Math.sin(r.pitch)) * 0.065 * this.scale;
           this.ragdollSettled = true;
           if (this._flashing) {
             this._flashing = false;
@@ -1120,7 +1159,7 @@ export class HorrorEnemy {
       this.staggerTimer = Math.max(0, this.staggerTimer - dt);
       const nx = this.pos.x + this.staggerVel.x * dt;
       const nz = this.pos.z + this.staggerVel.z * dt;
-      if (world) world.resolveMovement(this.pos, nx, nz, 0.42);
+      if (world) world.resolveMovement(this.pos, nx, nz, 0.42, this.pos.y);
       else { this.pos.x = nx; this.pos.z = nz; }
       const damp = Math.exp(-5.5 * dt);
       this.staggerVel.x *= damp;
@@ -1129,7 +1168,9 @@ export class HorrorEnemy {
 
     if (world && typeof world.getGroundY === 'function') {
       const gy = world.getGroundY(this.pos.x, this.pos.z);
-      this.pos.y += (gy - this.pos.y) * (1 - Math.exp(-14 * dt));
+      const inHouse = typeof world.getHouseAt === 'function' ? Boolean(world.getHouseAt(this.pos.x, this.pos.z)) : false;
+      const targetY = inHouse ? Math.max(gy, 0.17) : gy;
+      this.pos.y += (targetY - this.pos.y) * (1 - Math.exp(-14 * dt));
     }
     this.group.position.lerp(this.pos, 1 - Math.exp(-22 * dt));
     this.group.rotation.y = this.smoothYaw;
