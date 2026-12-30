@@ -354,7 +354,7 @@ export class RemotePlayerAvatar {
       const shin = new THREE.Mesh(shinGeo, uniformMat);
       shin.position.set(0, -0.4, 0.01);
       const boot = new THREE.Mesh(bootGeo, gloveBootMat);
-      boot.position.set(0, -0.82, -0.045);
+      boot.position.set(0, -0.84, -0.045);
       hip.add(thigh, kneePad, shin, boot);
       return hip;
     };
@@ -534,7 +534,7 @@ export class RemotePlayerAvatar {
 
   applyNetState(data) {
     if (typeof data.x === 'number') {
-      const ny = data.y || 0;
+      const ny = (typeof data.y === 'number' && Number.isFinite(data.y)) ? data.y : 0;
       const now = performance.now();
       if (!this._netVel) this._netVel = new THREE.Vector3();
       if (!this._tmpNetTarget) this._tmpNetTarget = new THREE.Vector3();
@@ -545,8 +545,9 @@ export class RemotePlayerAvatar {
         const dz = data.z - this.targetPos.z;
         const distSq = dx * dx + dy * dy + dz * dz;
         if (distSq > 20.25) {
-          // Teleport / respawn snap
+          // Teleport / respawn snap — snap visual mesh too so player never flies across the map!
           this.pos.set(data.x, ny, data.z);
+          this.group.position.set(data.x, ny, data.z);
           this._netVel.set(0, 0, 0);
         } else if (dtNet > 0.02 && dtNet < 0.45) {
           const inv = 1 / dtNet;
@@ -561,6 +562,7 @@ export class RemotePlayerAvatar {
         }
       } else {
         this.pos.set(data.x, ny, data.z);
+        this.group.position.set(data.x, ny, data.z);
       }
       this.targetPos.set(data.x, ny, data.z);
       this._netLastTs = now;
@@ -580,11 +582,18 @@ export class RemotePlayerAvatar {
       if (this._netVel && this._netLastTs) {
         const age = Math.max(0, (performance.now() - this._netLastTs) / 1000);
         const lead = Math.min(0.085, age);
-        this._tmpNetTarget.set(
-          this.targetPos.x + this._netVel.x * lead,
-          Math.max(0, this.targetPos.y + this._netVel.y * lead),
-          this.targetPos.z + this._netVel.z * lead
-        );
+        const tx = this.targetPos.x + this._netVel.x * lead;
+        const tz = this.targetPos.z + this._netVel.z * lead;
+        // True terrain-aware vertical tracking (works in negative-Y canals/subways/basements AND on crates/jumps — NEVER clamps to 0 or overshoots upward!)
+        const floorY = (world && typeof world.getGroundY === 'function') ? world.getGroundY(tx, tz) : -10;
+        let ty = this.targetPos.y;
+        // If remote player is walking on ground/ramps (not actively jumping high above floor), hug floor smoothly!
+        if (Math.abs(ty - floorY) < 0.22 && Math.abs(this._netVel.y) < 1.2) {
+          ty = floorY;
+        } else if (ty < floorY) {
+          ty = floorY;
+        }
+        this._tmpNetTarget.set(tx, ty, tz);
         if (age > 0.14) this._netVel.multiplyScalar(Math.exp(-10 * dt));
         this.pos.lerp(this._tmpNetTarget, k);
       } else {

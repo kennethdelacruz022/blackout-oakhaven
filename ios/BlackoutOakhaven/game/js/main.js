@@ -396,8 +396,13 @@ class BlackoutGame {
         if (!this.remotePlayers.has(id)) {
           const av = new RemotePlayerAvatar(this.scene, this.textures, id, name, false);
           const slotIdx = this.remotePlayers.size + 1;
-          av.pos.set((slotIdx % 2 === 0 ? -1.4 : 1.4), 0, 5.5 + slotIdx * 1.1);
+          const isNmo = Boolean(this.world && this.world.isNmoMap);
+          const sx = slotIdx % 2 === 0 ? -1.4 : 1.4;
+          const sz = isNmo ? (113.5 + (slotIdx > 2 ? 1.5 : 0)) : (5.5 + slotIdx * 1.1);
+          const sy = (this.world && typeof this.world.getGroundY === 'function') ? this.world.getGroundY(sx, sz) : 0;
+          av.pos.set(sx, sy, sz);
           av.targetPos.copy(av.pos);
+          av.group.position.copy(av.pos);
           this.remotePlayers.set(id, av);
         }
         this._updateFriendCachedName(id, name);
@@ -3814,9 +3819,20 @@ class BlackoutGame {
     this.player.score = 0;
     this._toggleScoreboard(false);
     this._closeChatModal();
+    let rSlot = 1;
     for (const av of this.remotePlayers.values()) {
       av.stats = { kills: 0, headshots: 0, wardens: 0, deaths: 0, score: 0, ping: 0 };
+      const [rx, rz] = spawnOffsets[rSlot % 4];
+      const ry = (this.world && typeof this.world.getGroundY === 'function') ? this.world.getGroundY(rx, rz) : 0;
+      av.pos.set(rx, ry, rz);
+      av.targetPos.set(rx, ry, rz);
+      av.group.position.set(rx, ry, rz);
+      if (av._netVel) av._netVel.set(0, 0, 0);
+      av._netLastTs = 0;
+      rSlot++;
     }
+    this._lastNetStateSig = '';
+    this.netSyncTimer = 99;
     this.player.bloodAlpha = 0;
     this.player.bleeding = false;
     this.player.infected = false;
@@ -6394,7 +6410,7 @@ class BlackoutGame {
         t: 'state',
         name: this.settings.playerName,
         x: Math.round(this.player.pos.x * 100) / 100,
-        y: 0,
+        y: Math.round(this.player.pos.y * 100) / 100,
         z: Math.round(this.player.pos.z * 100) / 100,
         yaw: Math.round(this.player.yaw * 100) / 100,
         pitch: Math.round(this.player.pitch * 100) / 100,
