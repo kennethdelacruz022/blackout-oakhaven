@@ -2503,20 +2503,6 @@ class BlackoutGame {
         }
       });
     }
-    const hudChatQuick = document.getElementById('hud-chat-quick');
-    if (hudChatQuick) {
-      ['Follow me!', 'Need ammo!', 'Zombie behind!', 'Cover me!', 'Revive me!', 'Go to objective!'].forEach((phrase) => {
-        const qb = document.createElement('button');
-        qb.type = 'button';
-        qb.textContent = phrase;
-        qb.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this._sendInGameChat(phrase);
-          this._toggleHudChat(false);
-        });
-        hudChatQuick.appendChild(qb);
-      });
-    }
 
     const commsDrawer = document.getElementById('comms-drawer');
     QUICK_COMMS.forEach((line) => {
@@ -4158,7 +4144,7 @@ class BlackoutGame {
     const log = document.getElementById('hud-chat-log');
     if (!log) return;
     if (!this._hudChatMsgs.length) {
-      log.innerHTML = '<div class="hud-chat-empty">No squad messages yet. Type below or tap a quick callout!</div>';
+      log.innerHTML = '<div class="hud-chat-empty">No squad messages yet. Type a message below.</div>';
       return;
     }
     log.innerHTML = this._hudChatMsgs.map((m) => {
