@@ -2266,20 +2266,40 @@ export class BlackoutVillage {
     this.elevationZones.unshift({ minX, maxX, minZ, maxZ, y0, y1, axis, label });
     const w = maxX - minX;
     const d = maxZ - minZ;
-    const cx = (minX + maxX) * 0.5;
-    const cz = (minZ + maxZ) * 0.5;
-    const dy = y1 - y0;
+    const baseY = Math.min(y0, y1) - 0.18;
     const run = axis === 'z' ? d : w;
-    const slopeLen = Math.hypot(run, dy);
-    const angle = Math.atan2(dy, run);
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(axis === 'z' ? w : slopeLen, 0.24, axis === 'z' ? slopeLen : d),
-      this.mats.concrete
-    );
-    mesh.position.set(cx, (y0 + y1) * 0.5 - 0.12, cz);
-    if (axis === 'z') mesh.rotation.x = -angle;
-    else mesh.rotation.z = angle;
+    const span = axis === 'z' ? w : d;
+
+    // Solid monolithic 3D poured-concrete wedge (NO floating plank / NO black void underneath!)
+    const shape = new THREE.Shape();
+    shape.moveTo(0, baseY);
+    shape.lineTo(run, baseY);
+    shape.lineTo(run, y1);
+    shape.lineTo(0, y0);
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: span, bevelEnabled: false, steps: 1 });
+    // Scale UVs cleanly so concrete texture tiles naturally across the ramp slope & sides
+    const uvAttr = geo.attributes.uv;
+    if (uvAttr) {
+      for (let i = 0; i < uvAttr.count; i++) {
+        uvAttr.setXY(i, uvAttr.getX(i) * 0.35, uvAttr.getY(i) * 0.35);
+      }
+      uvAttr.needsUpdate = true;
+    }
+
+    const mesh = new THREE.Mesh(geo, this.mats.concrete);
+    if (axis === 'x') {
+      // Local +X -> world +X (minX..maxX), local +Z -> world +Z (minZ..maxZ)
+      mesh.position.set(minX, 0, minZ);
+    } else {
+      // rotateY(-PI/2): local (x, y, z) -> world (-z, y, +x)
+      // So placing at (maxX, 0, minZ) maps x_local [0..d] -> world Z [minZ..maxZ] and z_local [0..w] -> world X [maxX..minX]!
+      mesh.rotation.y = -Math.PI / 2;
+      mesh.position.set(maxX, 0, minZ);
+    }
     mesh.receiveShadow = true;
+    mesh.castShadow = true;
     this.root.add(mesh);
     this.shootables.push(mesh);
   }
@@ -2313,10 +2333,10 @@ export class BlackoutVillage {
   }
 
   _buildSandboxCanalAndUndergroundRing() {
-    // Continuous 1,000m+ perimeter ring around [±125..±143]:
+    // Continuous 1,000m+ perimeter ring around [±125..±144]:
     //  • NORTH & SOUTH: Massive Open-Top Sunken Flooded Drainage Canals (depth -3.2m, water, bridges, 6 ramps)
-    //  • WEST: Massive Enclosed Underground Subway Tunnel (depth -3.4m, vaulted roof, tracks, crimson lights, 3 ramps)
-    //  • EAST: Massive Enclosed Underground Sewer & Catacombs (depth -3.4m, vaulted roof, drainage stream, 3 ramps)
+    //  • WEST: Massive Enclosed Underground Subway Tunnel (depth -3.4m, vaulted roof with open stairwell shafts, tracks, 3 ramps)
+    //  • EAST: Massive Enclosed Underground Sewer & Catacombs (depth -3.4m, vaulted roof with open stairwell shafts, stream, 3 ramps)
     const addPlane = (w, d, x, y, z, mat, flipCeil = false) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
       m.rotation.x = flipCeil ? Math.PI / 2 : -Math.PI / 2;
@@ -2336,12 +2356,33 @@ export class BlackoutVillage {
     // 2. WEST MASSIVE UNDERGROUND SUBWAY TUNNEL & EAST MASSIVE UNDERGROUND SEWER CATACOMBS (x in [±125..±144])
     addPlane(20, 250, -134.5, -3.4, 0, this.mats.subVault);
     addPlane(20, 250,  134.5, -3.4, 0, this.mats.subVault);
-    // Solid vaulted subterranean ceiling roofs overhead at y = +0.25m (true enclosed undergrounds!)
-    addPlane(20, 250, -134.5, 0.25, 0, this.mats.subVault, true);
-    addPlane(20, 250,  134.5, 0.25, 0, this.mats.subVault, true);
-    // Top cap slab on surface above underground tunnels (so looking from town shows concrete bunker roof)
-    addPlane(19.5, 250, -134.5, 0.35, 0, this.mats.concrete);
-    addPlane(19.5, 250,  134.5, 0.35, 0, this.mats.concrete);
+    // Solid thick concrete bunker tunnel roof over outer lane [±133.2..±144.4] (keeps all 6 ramp shafts 100% open overhead!)
+    this._addBox(11.4, 0.55, 250, -138.8, 0.45, 0, this.mats.concrete, false, true, false);
+    this._addBox(11.4, 0.55, 250,  138.8, 0.45, 0, this.mats.concrete, false, true, false);
+    // Inner tunnel roof slabs [±125..±133.2] ONLY in segments between the 3 stairwell shafts (rc = -76, 0, +76)!
+    const rampCoords = [-76, 0, 76];
+    let roofCurZ = -125;
+    for (const rc of rampCoords) {
+      if (rc - 4.2 > roofCurZ) {
+        const segLen = (rc - 4.2) - roofCurZ;
+        const segMid = (roofCurZ + (rc - 4.2)) * 0.5;
+        this._addBox(8.4, 0.55, segLen, -129.1, 0.45, segMid, this.mats.concrete, false, true, false);
+        this._addBox(8.4, 0.55, segLen,  129.1, 0.45, segMid, this.mats.concrete, false, true, false);
+      }
+      // Solid concrete stairwell shaft walls from tunnel floor (-3.5m) up to roof parapet (+0.72m) framing each subway/sewer entrance!
+      this._addBox(8.4, 4.22, 0.45, -129.1, -1.39, rc - 4.15, this.mats.concrete, true, true, false);
+      this._addBox(8.4, 4.22, 0.45, -129.1, -1.39, rc + 4.15, this.mats.concrete, true, true, false);
+      this._addBox(8.4, 4.22, 0.45,  129.1, -1.39, rc - 4.15, this.mats.concrete, true, true, false);
+      this._addBox(8.4, 4.22, 0.45,  129.1, -1.39, rc + 4.15, this.mats.concrete, true, true, false);
+      roofCurZ = rc + 4.2;
+    }
+    if (125 > roofCurZ) {
+      const segLen = 125 - roofCurZ;
+      const segMid = (roofCurZ + 125) * 0.5;
+      this._addBox(8.4, 0.55, segLen, -129.1, 0.45, segMid, this.mats.concrete, false, true, false);
+      this._addBox(8.4, 0.55, segLen,  129.1, 0.45, segMid, this.mats.concrete, false, true, false);
+    }
+
     // East Sewer central murky drainage stream
     addPlane(4.6, 248, 136.5, -3.26, 0, this.mats.canalWater);
     this._addElevationZone(-144, -125, -125, 125, -3.4, -3.4, 'flat', 'WEST UNDERGROUND SUBWAY — LEVEL B2');
@@ -2352,6 +2393,8 @@ export class BlackoutVillage {
       this._addBox(0.11, 0.12, 244, rx, -3.32, 0, this.mats.rust, false, false, false);
     }
     for (let z = -114; z <= 114; z += 18) {
+      // Skip overhead ribs directly inside the 3 open stairwell cutouts (-76, 0, 76)
+      if (Math.abs(z + 76) < 6 || Math.abs(z) < 6 || Math.abs(z - 76) < 6) continue;
       this._addBox(18.5, 0.55, 0.8, -134.5, -0.05, z, this.mats.concrete, false, true, false);
       this._addBox(18.5, 0.55, 0.8,  134.5, -0.05, z, this.mats.concrete, false, true, false);
       if (Math.abs(z) % 36 === 6) {
@@ -2359,16 +2402,23 @@ export class BlackoutVillage {
         this._addVirtualLight(0xffaa33, 2.4, 15, 1.8,  134.5, -0.5, z);
       }
     }
-    // Overhead steel pipe arches & sodium lights over North & South Flooded Canals
+    // Grounded Overhead Steel Pipe Bridges & Sodium Lights over North & South Flooded Canals
     for (let x = -108; x <= 108; x += 36) {
-      this._addBox(0.65, 0.45, 19.0, x, 1.25, -134.5, this.mats.rust, false, true, false);
-      this._addBox(0.65, 0.45, 19.0, x, 1.25,  134.5, this.mats.rust, false, true, false);
-      this._addVirtualLight(0x88ccff, 2.2, 16, 1.8, x, 0.8, -134.5);
-      this._addVirtualLight(0x88ccff, 2.2, 16, 1.8, x, 0.8,  134.5);
+      for (const sz of [-1, 1]) {
+        this._addBox(0.65, 0.45, 19.2, x, 1.25, sz * 134.5, this.mats.rust, false, true, false);
+        this._addBox(0.55, 4.65, 0.55, x, -1.05, sz * 143.6, this.mats.rust, false, true, false);
+        this._addBox(0.55, 4.65, 0.55, x, -1.05, sz * 125.4, this.mats.rust, false, true, false);
+        this._addVirtualLight(0x88ccff, 2.2, 16, 1.8, x, 0.8, sz * 134.5);
+      }
     }
 
-    // 3. 12 WIDE WALKABLE CONCRETE ACCESS RAMPS + Retaining Parapet Walls along ±125!
-    const rampCoords = [-76, 0, 76];
+    // Solid Outer Retaining Boundary Walls enclosing the entire ±144 canal/underground ring (NO black void edges!)
+    this._addBox(289, 7.2, 0.9, 0, 0.2, -144.2, this.mats.concrete, true, true, false);
+    this._addBox(289, 7.2, 0.9, 0, 0.2,  144.2, this.mats.concrete, true, true, false);
+    this._addBox(0.9, 7.2, 289, -144.2, 0.2, 0, this.mats.concrete, true, true, false);
+    this._addBox(0.9, 7.2, 289,  144.2, 0.2, 0, this.mats.concrete, true, true, false);
+
+    // 3. 12 WIDE SOLID CONCRETE ACCESS RAMPS + Retaining Parapet Walls along ±125!
     const buildRetainingWithRamps = (isHoriz, sideSign) => {
       let cur = -125;
       for (const rc of rampCoords) {
@@ -2381,7 +2431,7 @@ export class BlackoutVillage {
             this._addBox(0.65, 4.3, len, sideSign * 125.1, -1.35, mid, this.mats.concrete, true, true);
           }
         }
-        // Build smooth 8m-wide sloped ramp from ±125 (y=0) down to ±133 (y=-3.2/-3.4)
+        // Build solid 8m-wide monolithic concrete ramp from ±125 (y=0) down to ±133 (y=-3.2/-3.4)
         if (isHoriz) {
           if (sideSign < 0) this._addWalkRamp(rc - 4.0, rc + 4.0, -133, -125, -3.2, 0, 'z', 'NORTH CANAL ACCESS RAMP');
           else              this._addWalkRamp(rc - 4.0, rc + 4.0,  125,  133, 0, -3.2, 'z', 'SOUTH CANAL ACCESS RAMP');
@@ -2619,7 +2669,7 @@ export class BlackoutVillage {
       this.root.add(m);
     };
     addRoad(9.0, 242, 0, 0, 0.016); // Main 242m Broadway Avenue
-    for (const cz of [96, 51, 2, -49, -95]) addRoad(78, 4.6, 0, cz, 0.024);
+    for (const cz of [96, 51, 2, -41, -95]) addRoad(78, 4.6, 0, cz, 0.024);
 
     const brick = { extMat: this.mats.stone, floorMat: this.mats.floor, flatRoof: true, stone: true };
     const plaster = { extMat: this.mats.plaster, floorMat: this.mats.floor, flatRoof: true, stone: false };
@@ -2704,11 +2754,11 @@ export class BlackoutVillage {
       this.root.add(m);
     };
     addCorridor(9.0, 242, 0, 0, 0.016);
-    for (const cz of [96, 51, 2, -49, -95]) addCorridor(78, 4.6, 0, cz, 0.024);
+    for (const cz of [96, 51, 2, -41, -95]) addCorridor(78, 4.6, 0, cz, 0.024);
 
-    // Overhead Heavy Bunker Tunnel Ribs along main spine for claustrophobic underground Shelter feel!
+    // Overhead Heavy Bunker Tunnel Ribs anchored solidly onto West & East bunker walls!
     for (let rz = -114; rz <= 114; rz += 12) {
-      this._addBox(12.0, 0.55, 0.75, 0, 5.15, rz, this.mats.concrete, false, true, false);
+      this._addBox(21.0, 0.55, 0.75, 0, 5.15, rz, this.mats.concrete, false, true, false);
     }
 
     const bkC = { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
@@ -2775,10 +2825,29 @@ export class BlackoutVillage {
     this._buildNmoSideWings('shelter');
   }
 
-  _buildNmoCanalsMap() {
-    // MASSIVE FLOODED DRAINAGE CANALS (244m, 5 sectors, 4 locked floodgates, 22 buildings!)
-    // Side concrete towpath decks at y=0 (leaving central x in [-5.6, +5.6] open for the real 2.4m-deep sunken flooded canal!)
-    const addDeck = (w, d, x, z, y, mat = this.mats.dockAsphalt) => {
+  // Shared architectural builder for sunken multi-level NMO corridors (Canals, Subway, Asylum):
+  // Cuts clean rectangular stairwell openings out of the y=0 upper deck + seals every stair side with
+  // solid concrete retaining cheek walls so NO floor plane ever floats over stairs or clips the camera!
+  _buildSunkenCorridorWithStairs({
+    pitHalfW = 5.0,
+    stairInnerX = 2.8,
+    stairOuterX = 7.8,
+    floorY = -2.0,
+    rampZs = [96, 51, 2, -49, -86],
+    deckMat,
+    floorMat,
+    plazaMat,
+    hasWater = false,
+    waterY = -2.24,
+    wallTopY = 0.18,
+    labelPit = 'SUNKEN CORRIDOR',
+    labelSouth = 'SOUTH ACCESS RAMP',
+    labelNorth = 'NORTH EXIT RAMP',
+    labelWest = 'WEST STAIRS',
+    labelEast = 'EAST STAIRS'
+  }) {
+    const addDeck = (w, d, x, z, y, mat) => {
+      if (w <= 0.05 || d <= 0.05) return;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
       m.rotation.x = -Math.PI / 2;
       m.position.set(x, y, z);
@@ -2786,53 +2855,125 @@ export class BlackoutVillage {
       this.root.add(m);
       this.shootables.push(m);
     };
-    // West & East elevated towpaths (y = 0)
-    addDeck(46, 260, -28.6, 0, 0, this.mats.dockAsphalt);
-    addDeck(46, 260,  28.6, 0, 0, this.mats.dockAsphalt);
-    // Spawn & Extraction level plazas bridging across x in [-5.6, +5.6] at ends
-    addDeck(11.4, 24, 0,  118, 0, this.mats.concrete);
-    addDeck(11.4, 24, 0, -114, 0, this.mats.concrete);
 
-    // Real sunken flooded canal bed (x in [-5.6, +5.6], z in [-102, +106], depth -2.4m!)
-    const canalBed = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 208), this.mats.subVault);
-    canalBed.rotation.x = -Math.PI / 2;
-    canalBed.position.set(0, -2.4, 2);
-    canalBed.receiveShadow = true;
-    this.root.add(canalBed);
-    this.shootables.push(canalBed);
+    const sortedRamps = rampZs.slice().sort((a, b) => a - b);
+    const rampHalfD = 3.6;
+    const northPlazaZ = -102;
+    const northRampEnd = -96;
+    const southRampStart = 100;
+    const southPlazaZ = 106;
 
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 208), this.mats.canalWater);
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(0, -2.24, 2);
-    this.root.add(water);
+    // 1. Main Outer Upper Decks at y = 0 (strictly outside stairOuterX out to +/-52 — ZERO overlap with stairwells!)
+    const outerW = 52 - stairOuterX;
+    const outerCx = (52 + stairOuterX) * 0.5;
+    addDeck(outerW, 260, -outerCx, 0, 0, deckMat);
+    addDeck(outerW, 260,  outerCx, 0, 0, deckMat);
 
-    this._addElevationZone(-5.6, 5.6, -100, 100, -2.4, -2.4, 'flat', 'FLOODED DRAINAGE CANAL — DEPTH -2.4m');
-    // Smooth entry/exit concrete ramps at South Spawn (+100..+106) and North Extraction (-102..-96)
-    this._addWalkRamp(-4.2, 4.2, 100, 106, -2.4, 0, 'z', 'CANAL ACCESS RAMP');
-    this._addWalkRamp(-4.2, 4.2, -102, -96, 0, -2.4, 'z', 'EVAC DOCK RAMP');
-
-    // Canal retaining embankments + 5 Sector Side Stair-Ramps & Steel Footbridges!
-    const rampZs = [96, 51, 2, -49, -86];
-    let curZ = -102;
-    for (const rz of rampZs.slice().sort((a, b) => a - b)) {
-      if (rz - 3.6 > curZ) {
-        const len = (rz - 3.6) - curZ;
-        const mid = (curZ + (rz - 3.6)) * 0.5;
-        this._addBox(0.55, 2.75, len, -5.65, -1.15, mid, this.mats.concrete, true, true);
-        this._addBox(0.55, 2.75, len,  5.65, -1.15, mid, this.mats.concrete, true, true);
+    // 2. Inner Upper Deck Strips [+/-pitHalfW .. +/-stairOuterX] ONLY in Z segments between stairwells!
+    const stripW = stairOuterX - pitHalfW;
+    const stripCx = (pitHalfW + stairOuterX) * 0.5;
+    let deckCurZ = -130;
+    for (const rz of sortedRamps) {
+      const segEnd = rz - rampHalfD;
+      if (segEnd > deckCurZ) {
+        const len = segEnd - deckCurZ;
+        const mid = (deckCurZ + segEnd) * 0.5;
+        addDeck(stripW, len, -stripCx, mid, 0, deckMat);
+        addDeck(stripW, len,  stripCx, mid, 0, deckMat);
       }
-      // Wide walkable concrete side-ramps climbing smoothly between canal bed (-2.4m) and towpaths (0m)!
-      this._addWalkRamp(-8.2, -3.2, rz - 3.6, rz + 3.6, 0, -2.4, 'x', 'WEST CANAL STAIRS');
-      this._addWalkRamp( 3.2,  8.2, rz - 3.6, rz + 3.6, -2.4, 0, 'x', 'EAST CANAL STAIRS');
-      // Overhead steel drainage pipe arch for gritty canal skyline
-      this._addBox(12.2, 0.42, 0.55, 0, 4.35, rz, this.mats.rust, false, true, false);
-      curZ = rz + 3.6;
+      deckCurZ = rz + rampHalfD;
     }
-    if (106 > curZ) {
-      const len = 106 - curZ;
-      const mid = (curZ + 106) * 0.5;
-      this._addBox(0.55, 2.75, len, -5.65, -1.15, mid, this.mats.concrete, true, true);
-      this._addBox(0.55, 2.75, len,  5.65, -1.15, mid, this.mats.concrete, true, true);
+    if (130 > deckCurZ) {
+      const len = 130 - deckCurZ;
+      const mid = (deckCurZ + 130) * 0.5;
+      addDeck(stripW, len, -stripCx, mid, 0, deckMat);
+      addDeck(stripW, len,  stripCx, mid, 0, deckMat);
+    }
+
+    // 3. Flush South Spawn & North Extraction Plazas at y = 0 (exact contact at z=+106 and z=-102!)
+    const pitW = pitHalfW * 2;
+    addDeck(pitW + 0.04, 130 - southPlazaZ, 0, (southPlazaZ + 130) * 0.5, 0, plazaMat);
+    addDeck(pitW + 0.04, northPlazaZ - (-130), 0, (-130 + northPlazaZ) * 0.5, 0, plazaMat);
+
+    // 4. Sunken Corridor Floor at y = floorY (+ optional flooded water surface inside flat canal bed!)
+    addDeck(pitW + 0.2, southPlazaZ - northPlazaZ, 0, (northPlazaZ + southPlazaZ) * 0.5, floorY, floorMat);
+    if (hasWater) {
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(pitW - 0.1, southRampStart - northRampEnd), this.mats.canalWater);
+      water.rotation.x = -Math.PI / 2;
+      water.position.set(0, waterY, (northRampEnd + southRampStart) * 0.5);
+      this.root.add(water);
+    }
+
+    // 5. Flat Sunken Elevation Zone + Full-Width Flush Solid 3D South & North End Ramps!
+    this._addElevationZone(-pitHalfW, pitHalfW, northRampEnd, southRampStart, floorY, floorY, 'flat', labelPit);
+    this._addWalkRamp(-pitHalfW, pitHalfW, southRampStart, southPlazaZ, floorY, 0, 'z', labelSouth);
+    this._addWalkRamp(-pitHalfW, pitHalfW, northPlazaZ, northRampEnd, 0, floorY, 'z', labelNorth);
+
+    // 6. Solid Concrete Retaining Embankment Walls + Recessed Stairwell Cheek Walls + 10 Solid Side Stairs!
+    const wallBot = floorY - 0.14;
+    const wallH = wallTopY - wallBot;
+    const wallCy = wallBot + wallH * 0.5;
+    const cheekTop = 0.02;
+    const cheekH = cheekTop - wallBot;
+    const cheekCy = wallBot + cheekH * 0.5;
+    const wallX = pitHalfW + 0.22;
+
+    let curZ = northPlazaZ;
+    for (const rz of sortedRamps) {
+      const segEnd = rz - rampHalfD;
+      if (segEnd > curZ) {
+        const len = segEnd - curZ;
+        const mid = (curZ + segEnd) * 0.5;
+        this._addBox(0.48, wallH, len, -wallX, wallCy, mid, this.mats.concrete, true, true);
+        this._addBox(0.48, wallH, len,  wallX, wallCy, mid, this.mats.concrete, true, true);
+      }
+      // Solid monolithic 3D concrete side stairs (clear open sky/ceiling overhead — ZERO floating floor!)
+      this._addWalkRamp(-stairOuterX, -stairInnerX, rz - rampHalfD, rz + rampHalfD, 0, floorY, 'x', labelWest);
+      this._addWalkRamp( stairInnerX,  stairOuterX, rz - rampHalfD, rz + rampHalfD, floorY, 0, 'x', labelEast);
+
+      // 4 Solid Concrete Cheek Walls sealing the left & right vertical cutaway faces of each recessed stairwell!
+      for (const side of [-1, 1]) {
+        this._addBox(stripW + 0.2, cheekH, 0.36, side * stripCx, cheekCy, rz - rampHalfD - 0.18, this.mats.concrete, true, true);
+        this._addBox(stripW + 0.2, cheekH, 0.36, side * stripCx, cheekCy, rz + rampHalfD + 0.18, this.mats.concrete, true, true);
+      }
+      curZ = rz + rampHalfD;
+    }
+    if (southPlazaZ > curZ) {
+      const len = southPlazaZ - curZ;
+      const mid = (curZ + southPlazaZ) * 0.5;
+      this._addBox(0.48, wallH, len, -wallX, wallCy, mid, this.mats.concrete, true, true);
+      this._addBox(0.48, wallH, len,  wallX, wallCy, mid, this.mats.concrete, true, true);
+    }
+  }
+
+  _buildNmoCanalsMap() {
+    // MASSIVE FLOODED DRAINAGE CANALS (244m, 5 sectors, 4 locked floodgates, 32 buildings!)
+    const rampZs = [96, 51, 2, -49, -86];
+    this._buildSunkenCorridorWithStairs({
+      pitHalfW: 5.6,
+      stairInnerX: 3.2,
+      stairOuterX: 8.2,
+      floorY: -2.4,
+      rampZs,
+      deckMat: this.mats.dockAsphalt,
+      floorMat: this.mats.subVault,
+      plazaMat: this.mats.concrete,
+      hasWater: true,
+      waterY: -2.24,
+      wallTopY: 0.22,
+      labelPit: 'FLOODED DRAINAGE CANAL — DEPTH -2.4m',
+      labelSouth: 'CANAL ACCESS RAMP',
+      labelNorth: 'EVAC DOCK RAMP',
+      labelWest: 'WEST CANAL STAIRS',
+      labelEast: 'EAST CANAL STAIRS'
+    });
+
+    // Grounded Overhead Steel Drainage Pipe Bridges anchored cleanly onto the embankment walls (clear of stairwells!)
+    for (const rz of rampZs) {
+      const bz = rz - 4.5;
+      this._addBox(12.4, 0.42, 0.55, 0, 4.35, bz, this.mats.rust, false, true, false);
+      this._addBox(0.45, 4.45, 0.45, -5.95, 2.22, bz, this.mats.rust, true, true, false);
+      this._addBox(0.45, 4.45, 0.45,  5.95, 2.22, bz, this.mats.rust, true, true, false);
     }
 
     const cConc = { extMat: this.mats.concrete, floorMat: this.mats.concrete, flatRoof: true, stone: true };
@@ -2882,41 +3023,40 @@ export class BlackoutVillage {
     this._addShippingContainer(-30.0, -49.0, true, 'containerOlive', false);
     this._addFuelSilo(-32, -104, 2.8, 6.5);
     this._addFuelSilo( 32, -104, 2.8, 6.5);
-    this._addSandbagWall(-4.2, -102.0, 4, false);
-    this._addSandbagWall( 4.2, -102.0, 4, false);
+    this._addSandbagWall(-4.2, -106.5, 4, false);
+    this._addSandbagWall( 4.2, -106.5, 4, false);
 
     this._buildNmoSideWings('canals');
   }
 
   _buildNmoSubwayMap() {
-    // MASSIVE UNDERGROUND SUBWAY & SEWER COMPLEX (244m enclosed subterranean marathon, 5 sectors, 4 gates, 22 rooms!)
-    const addDeck = (w, d, x, z, y, mat = this.mats.hospFloor) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(x, y, z);
-      m.receiveShadow = true;
-      this.root.add(m);
-      this.shootables.push(m);
-    };
-    // Elevated Station Platforms at y = 0 (leaving x in [-5.0, +5.0] open for the sunken Subway Track Pit!)
-    addDeck(46, 260, -28.0, 0, 0, this.mats.hospFloor);
-    addDeck(46, 260,  28.0, 0, 0, this.mats.hospFloor);
-    addDeck(10.4, 24, 0,  118, 0, this.mats.concrete);
-    addDeck(10.4, 24, 0, -114, 0, this.mats.concrete);
+    // MASSIVE UNDERGROUND SUBWAY & SEWER COMPLEX (244m enclosed subterranean marathon, 5 sectors, 4 gates, 32 rooms!)
+    const rampZs = [96, 51, 2, -49, -86];
+    this._buildSunkenCorridorWithStairs({
+      pitHalfW: 5.0,
+      stairInnerX: 2.8,
+      stairOuterX: 7.6,
+      floorY: -1.6,
+      rampZs,
+      deckMat: this.mats.hospFloor,
+      floorMat: this.mats.subVault,
+      plazaMat: this.mats.concrete,
+      hasWater: false,
+      wallTopY: 0.16,
+      labelPit: 'UNDERGROUND SUBWAY TRACK PIT — LEVEL B2',
+      labelSouth: 'SUBWAY TRACK RAMP',
+      labelNorth: 'SURFACE EXIT RAMP',
+      labelWest: 'WEST PLATFORM STAIRS',
+      labelEast: 'EAST PLATFORM STAIRS'
+    });
 
-    // Sunken Twin-Track Subway Pit (y = -1.6m) + Steel Rails!
-    const pit = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 208), this.mats.subVault);
-    pit.rotation.x = -Math.PI / 2;
-    pit.position.set(0, -1.6, 2);
-    pit.receiveShadow = true;
-    this.root.add(pit);
-    this.shootables.push(pit);
+    // Twin Steel Subway Rails inside the flat track pit (z in [-96..+100])
     for (const rx of [-2.8, -1.4, 1.4, 2.8]) {
-      this._addBox(0.11, 0.12, 198, rx, -1.54, 2, this.mats.rust, false, false, false);
+      this._addBox(0.11, 0.12, 196, rx, -1.54, 2, this.mats.rust, false, false, false);
     }
 
-    // Solid Enclosed Vaulted Underground Subway Ceiling (y = 5.45m) + Heavy Structural Ribs!
-    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(90, 248), this.mats.subVault);
+    // Solid Enclosed Vaulted Underground Subway Ceiling spanning full 156m width (y = 5.45m) + Heavy Structural Ribs!
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(156, 250), this.mats.subVault);
     ceil.rotation.x = Math.PI / 2;
     ceil.position.set(0, 5.45, 0);
     this.root.add(ceil);
@@ -2925,31 +3065,6 @@ export class BlackoutVillage {
       if (Math.abs(rz) % 20 === 10) {
         this._addVirtualLight(0xff3322, 2.4, 14, 1.8, 0, 4.6, rz);
       }
-    }
-
-    this._addElevationZone(-5.0, 5.0, -100, 100, -1.6, -1.6, 'flat', 'UNDERGROUND SUBWAY TRACK PIT — LEVEL B2');
-    this._addWalkRamp(-4.0, 4.0, 100, 106, -1.6, 0, 'z', 'SUBWAY TRACK RAMP');
-    this._addWalkRamp(-4.0, 4.0, -102, -96, 0, -1.6, 'z', 'SURFACE EXIT RAMP');
-
-    // Platform retaining curbs & 5 Sector Platform Stair-Ramps
-    const rampZs = [96, 51, 2, -49, -86];
-    let curZ = -102;
-    for (const rz of rampZs.slice().sort((a, b) => a - b)) {
-      if (rz - 3.6 > curZ) {
-        const len = (rz - 3.6) - curZ;
-        const mid = (curZ + (rz - 3.6)) * 0.5;
-        this._addBox(0.45, 1.85, len, -5.05, -0.78, mid, this.mats.concrete, true, true);
-        this._addBox(0.45, 1.85, len,  5.05, -0.78, mid, this.mats.concrete, true, true);
-      }
-      this._addWalkRamp(-7.6, -2.8, rz - 3.6, rz + 3.6, 0, -1.6, 'x', 'WEST PLATFORM STAIRS');
-      this._addWalkRamp( 2.8,  7.6, rz - 3.6, rz + 3.6, -1.6, 0, 'x', 'EAST PLATFORM STAIRS');
-      curZ = rz + 3.6;
-    }
-    if (106 > curZ) {
-      const len = 106 - curZ;
-      const mid = (curZ + 106) * 0.5;
-      this._addBox(0.45, 1.85, len, -5.05, -0.78, mid, this.mats.concrete, true, true);
-      this._addBox(0.45, 1.85, len,  5.05, -0.78, mid, this.mats.concrete, true, true);
     }
 
     const sC = { extMat: this.mats.subVault, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
@@ -2994,8 +3109,8 @@ export class BlackoutVillage {
     this._buildNmoSharedGenAndExtract('RESTORE THIRD-RAIL SUBSTATION', 'ACTIVATE SURFACE ESCAPE SHAFT (70s)', true);
 
     // Subway Cover & Atmospheric Props (strictly clear of all doorways & ramps!)
-    this._addSandbagWall(-4.2, -102.0, 4, false);
-    this._addSandbagWall( 4.2, -102.0, 4, false);
+    this._addSandbagWall(-4.2, -106.5, 4, false);
+    this._addSandbagWall( 4.2, -106.5, 4, false);
     this._addShippingContainer(-30.0,  62.0, true, 'containerBlue', false);
     this._addShippingContainer( 30.0,  14.0, true, 'containerRed', false);
     this._addShippingContainer(-30.0, -49.0, true, 'containerOlive', false);
@@ -3014,30 +3129,24 @@ export class BlackoutVillage {
     const isAsylum = kind === 'asylum';
     const isShelter = kind === 'shelter';
 
-    // 1. Side-wing ground decks from +/-44 out to +/-78 (joins central deck seamlessly with ZERO z-fighting!)
+    // 1. Flush non-overlapping outer side-wing ground decks out to +/-78 (ZERO overlap / ZERO z-fighting!)
     const deckMat = isAsylum ? this.mats.hospGround : (isShelter || isSubway) ? this.mats.hospFloor : this.mats.dockAsphalt;
     const roadMat = (isShelter || isSubway) ? this.mats.hospFloor : this.mats.road;
     const wallMat = isSubway ? this.mats.subVault : (isCanals || isShelter || isAsylum) ? this.mats.concrete : this.mats.stone;
 
-    for (const sx of [-62, 62]) {
-      const deck = new THREE.Mesh(new THREE.PlaneGeometry(36, 260), deckMat);
+    const innerEdge = (isCanals || isSubway || isAsylum) ? 52.0 : 70.0;
+    const wingW = 78.0 - innerEdge;
+    const wingCx = (innerEdge + 78.0) * 0.5;
+    for (const sign of [-1, 1]) {
+      const deck = new THREE.Mesh(new THREE.PlaneGeometry(wingW, 260), deckMat);
       deck.rotation.x = -Math.PI / 2;
-      deck.position.set(sx, -0.004, 0);
+      deck.position.set(sign * wingCx, 0, 0);
       deck.receiveShadow = true;
       this.root.add(deck);
       this.shootables.push(deck);
     }
-    if (isSubway) {
-      // Extend enclosed vaulted ceiling over the new West & East subway service wings!
-      for (const sx of [-62, 62]) {
-        const ceil = new THREE.Mesh(new THREE.PlaneGeometry(36, 248), this.mats.subVault);
-        ceil.rotation.x = Math.PI / 2;
-        ceil.position.set(sx, 5.45, 0);
-        this.root.add(ceil);
-      }
-    }
 
-    // Branching West & East Side Avenues (x = -44 and x = +44) + Wide Cross-Streets connecting wings!
+    // Branching West & East Side Avenues (x = -44 and x = +44) + Cross-Streets stopping cleanly at building doors!
     const addPath = (w, d, x, z, y) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), roadMat);
       m.rotation.x = -Math.PI / 2;
@@ -3047,9 +3156,10 @@ export class BlackoutVillage {
     };
     addPath(4.8, 240, -44, 0, 0.016);
     addPath(4.8, 240,  44, 0, 0.016);
+    // Cross-streets span x in [+/-21.4 .. +/-52.2], meeting side-wing building front doors cleanly without piercing inside!
     for (const cz of [96, 51, 2, -49, -95]) {
-      addPath(46, 4.4, -44, cz, 0.024);
-      addPath(46, 4.4,  44, cz, 0.024);
+      addPath(30.8, 4.4, -36.8, cz, 0.024);
+      addPath(30.8, 4.4,  36.8, cz, 0.024);
     }
 
     // 2. 10 Sprawling Off-Corridor Side-Wing Buildings (x = +/-58 across Sectors 1..5 -> 32 total enterable buildings!)
@@ -3136,58 +3246,31 @@ export class BlackoutVillage {
   // NEW SCARY MAP #3: NMO: ABANDONED ASYLUM (152m x 244m, 32 Wards, Sunken Morgue!)
   // =========================================================================
   _buildNmoAsylumMap() {
-    const addDeck = (w, d, x, z, y, mat = this.mats.hospGround) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(x, y, z);
-      m.receiveShadow = true;
-      this.root.add(m);
-      this.shootables.push(m);
-    };
-    // Raised Ward Wings at y = 0 leaving central [-5.0, +5.0] open for the Sunken Basement Morgue Corridor (-2.0m)!
-    addDeck(46, 260, -28.0, 0, 0, this.mats.hospGround);
-    addDeck(46, 260,  28.0, 0, 0, this.mats.hospGround);
-    addDeck(10.4, 24, 0,  118, 0, this.mats.hospFloor);
-    addDeck(10.4, 24, 0, -114, 0, this.mats.hospFloor);
+    const rampZs = [96, 51, 2, -49, -86];
+    this._buildSunkenCorridorWithStairs({
+      pitHalfW: 5.0,
+      stairInnerX: 2.8,
+      stairOuterX: 7.8,
+      floorY: -2.0,
+      rampZs,
+      deckMat: this.mats.hospGround,
+      floorMat: this.mats.hospFloor,
+      plazaMat: this.mats.hospFloor,
+      hasWater: false,
+      wallTopY: 0.18,
+      labelPit: 'BASEMENT MORGUE CORRIDOR — LEVEL B1',
+      labelSouth: 'MORGUE ENTRY RAMP',
+      labelNorth: 'COURTYARD EXIT RAMP',
+      labelWest: 'WEST WARD STAIRS',
+      labelEast: 'EAST WARD STAIRS'
+    });
 
-    // Sunken Blood-Stained Basement Morgue Corridor (y = -2.0m) + Red Emergency Strobes!
-    const morgueFloor = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 208), this.mats.hospFloor);
-    morgueFloor.rotation.x = -Math.PI / 2;
-    morgueFloor.position.set(0, -2.0, 2);
-    morgueFloor.receiveShadow = true;
-    this.root.add(morgueFloor);
-    this.shootables.push(morgueFloor);
-
-    // Overhead Asylum Concrete Corridor Arches + Eerie Crimson Ward Lights
+    // Overhead Asylum Concrete Corridor Arches anchored solidly onto West & East ward walls + Crimson Ward Lights
     for (let rz = -110; rz <= 110; rz += 14) {
-      this._addBox(12.2, 0.55, 0.8, 0, 4.95, rz, this.mats.concrete, false, true, false);
+      this._addBox(21.0, 0.55, 0.8, 0, 4.95, rz, this.mats.concrete, false, true, false);
       if (Math.abs(rz) % 28 === 14) {
         this._addVirtualLight(0xff1e18, 3.2, 16, 1.8, 0, 4.35, rz);
       }
-    }
-
-    this._addElevationZone(-5.0, 5.0, -100, 100, -2.0, -2.0, 'flat', 'BASEMENT MORGUE CORRIDOR — LEVEL B1');
-    this._addWalkRamp(-4.0, 4.0, 100, 107, -2.0, 0, 'z', 'MORGUE ENTRY RAMP');
-    this._addWalkRamp(-4.0, 4.0, -103, -96, 0, -2.0, 'z', 'COURTYARD EXIT RAMP');
-
-    const rampZs = [96, 51, 2, -49, -86];
-    let curZ = -103;
-    for (const rz of rampZs.slice().sort((a, b) => a - b)) {
-      if (rz - 3.6 > curZ) {
-        const len = (rz - 3.6) - curZ;
-        const mid = (curZ + (rz - 3.6)) * 0.5;
-        this._addBox(0.45, 2.25, len, -5.05, -0.95, mid, this.mats.concrete, true, true);
-        this._addBox(0.45, 2.25, len,  5.05, -0.95, mid, this.mats.concrete, true, true);
-      }
-      this._addWalkRamp(-7.8, -2.8, rz - 3.6, rz + 3.6, 0, -2.0, 'x', 'WEST WARD STAIRS');
-      this._addWalkRamp( 2.8,  7.8, rz - 3.6, rz + 3.6, -2.0, 0, 'x', 'EAST WARD STAIRS');
-      curZ = rz + 3.6;
-    }
-    if (107 > curZ) {
-      const len = 107 - curZ;
-      const mid = (curZ + 107) * 0.5;
-      this._addBox(0.45, 2.25, len, -5.05, -0.95, mid, this.mats.concrete, true, true);
-      this._addBox(0.45, 2.25, len,  5.05, -0.95, mid, this.mats.concrete, true, true);
     }
 
     const aW = { extMat: this.mats.hospWall, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
@@ -3230,8 +3313,8 @@ export class BlackoutVillage {
 
     this._addHospitalGurney(-3.0, 108.5, 0.25);
     this._addHospitalGurney( 3.0, -108.0, -0.3);
-    this._addSandbagWall(-4.2, -101.0, 4, false);
-    this._addSandbagWall( 4.2, -101.0, 4, false);
+    this._addSandbagWall(-4.2, -106.5, 4, false);
+    this._addSandbagWall( 4.2, -106.5, 4, false);
     this._buildNmoSideWings('asylum');
   }
 
