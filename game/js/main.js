@@ -1131,8 +1131,12 @@ class BlackoutGame {
       this._chatDms[this._chatActiveThread].unread = 0;
       this._saveChatDms();
     }
-    if (this.net && this.net.isDirectoryOnline) {
-      this.net.announceLobbyPresence();
+    if (this.net) {
+      if (this.net.isDirectoryOnline) {
+        this.net.requestOnlineUsers();
+      } else {
+        this.net.startPublicBrowser();
+      }
     }
     this._updateChatBadge();
     this._renderChatModal();
@@ -1142,6 +1146,49 @@ class BlackoutGame {
   _closeChatModal() {
     this._chatOpen = false;
     document.getElementById('screen-chat')?.classList.add('hidden');
+  }
+
+  _openExitConfirm() {
+    const sub = document.getElementById('exit-confirm-sub');
+    if (sub) {
+      sub.textContent = this.net?.isOnline
+        ? 'You will leave your online room and close Blackout: Oakhaven. Continue?'
+        : 'Your settings & friends are saved. Close Blackout: Oakhaven now?';
+    }
+    document.getElementById('screen-exit-confirm')?.classList.remove('hidden');
+  }
+
+  _closeExitConfirm() {
+    document.getElementById('screen-exit-confirm')?.classList.add('hidden');
+  }
+
+  _confirmExitGame() {
+    try { saveSettings(this.settings); } catch {}
+    try {
+      if (this.net) {
+        this.net.announceLobbyPresence(true);
+        if (this.net.isOnline) this.net.disconnect();
+        this.net.closeAllDir();
+      }
+    } catch {}
+    this._closeExitConfirm();
+
+    // Native Android / iOS exit bridge
+    if (window.AndroidBridge && typeof window.AndroidBridge.exitApp === 'function') {
+      setTimeout(() => {
+        try { window.AndroidBridge.exitApp(); } catch {}
+      }, 60);
+      return;
+    }
+
+    // Browser / desktop web fallback
+    try { window.close(); } catch {}
+    this.state = 'intro';
+    document.getElementById('screen-menu')?.classList.add('hidden');
+    document.getElementById('screen-intro')?.classList.remove('hidden');
+    document.getElementById('screen-intro')?.classList.add('active');
+    const cap = document.getElementById('intro-caption');
+    if (cap) cap.textContent = 'Exited Blackout: Oakhaven. You can close this tab or tap below to re-enter.';
   }
 
   _openPrivateDm(peerId, peerName) {
@@ -1308,26 +1355,43 @@ class BlackoutGame {
       }
     }
 
-    // Online Random Users list (excluding already-listed friends)
+    // All Live Online Users (shows yourself when connected + EVERY live online player worldwide!)
     const onlineAll = this.net ? this.net.getOnlineUsers() : [];
-    const randomOnline = onlineAll.filter((u) => !friendIds.has(u.id));
+    const totalOnlineCount = onlineAll.length + (dirOnline ? 1 : 0);
     const ocEl = document.getElementById('chat-online-count');
-    if (ocEl) ocEl.textContent = String(randomOnline.length);
+    if (ocEl) ocEl.textContent = String(totalOnlineCount);
     const olEl = document.getElementById('chat-online-list');
     if (olEl) {
       olEl.innerHTML = '';
-      if (!randomOnline.length) {
-        olEl.innerHTML = '<div class="chat-ch-sub" style="padding:3px 4px;">Scanning players... or enter ID above</div>';
+      if (dirOnline) {
+        const selfRow = document.createElement('div');
+        selfRow.className = 'chat-user-me';
+        selfRow.innerHTML = `
+          <span class="chat-ch-left"><span class="dot online"></span> ${this._escHtml(this.settings.playerName)}</span>
+          <span class="chat-me-tag">YOU</span>
+        `;
+        olEl.appendChild(selfRow);
+      }
+      if (!onlineAll.length) {
+        const hint = document.createElement('div');
+        hint.className = 'chat-ch-sub';
+        hint.style.padding = '4px 4px';
+        hint.textContent = dirOnline
+          ? 'No other players online yet — tap ↻ or enter ID above'
+          : 'Connecting to Global Relay...';
+        olEl.appendChild(hint);
       } else {
-        for (const u of randomOnline) {
+        for (const u of onlineAll) {
           const dmTh = this._chatDms[u.id];
           const unread = dmTh?.unread || 0;
+          const isFriend = friendIds.has(u.id);
+          const statusTxt = u.inGame ? 'MATCH' : (u.room ? `RM ${u.room}` : 'DM');
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'chat-channel-btn' + (this._chatActiveThread === u.id ? ' active' : '');
           btn.innerHTML = `
-            <span class="chat-ch-left"><span class="dot online"></span> ${this._escHtml(u.name)}</span>
-            ${unread > 0 ? `<span class="chat-unread-pill">${unread}</span>` : '<span class="chat-ch-sub">DM</span>'}
+            <span class="chat-ch-left"><span class="dot online"></span> ${isFriend ? '★ ' : ''}${this._escHtml(u.name)}</span>
+            ${unread > 0 ? `<span class="chat-unread-pill">${unread}</span>` : `<span class="chat-ch-sub">${this._escHtml(statusTxt)}</span>`}
           `;
           btn.addEventListener('click', () => this._openPrivateDm(u.id, u.name));
           olEl.appendChild(btn);
@@ -1336,7 +1400,7 @@ class BlackoutGame {
     }
 
     // Recent non-friend/offline DM threads
-    const shownIds = new Set([...friends.map((f) => f.id), ...randomOnline.map((u) => u.id)]);
+    const shownIds = new Set([...friends.map((f) => f.id), ...onlineAll.map((u) => u.id)]);
     const extraThreads = Object.entries(this._chatDms).filter(([k]) => !shownIds.has(k));
     const extraSec = document.getElementById('chat-dm-threads-sec');
     const extraList = document.getElementById('chat-dm-threads-list');
@@ -2058,6 +2122,22 @@ class BlackoutGame {
     });
     document.getElementById('btn-close-chat')?.addEventListener('click', () => {
       this._closeChatModal();
+    });
+    document.getElementById('btn-chat-refresh-users')?.addEventListener('click', () => {
+      if (this.net) {
+        this.net.refreshPublicRooms();
+        this.net.requestOnlineUsers();
+      }
+      this._renderChatModal();
+    });
+    document.getElementById('btn-exit-game')?.addEventListener('click', () => {
+      this._openExitConfirm();
+    });
+    document.getElementById('btn-exit-cancel')?.addEventListener('click', () => {
+      this._closeExitConfirm();
+    });
+    document.getElementById('btn-exit-confirm')?.addEventListener('click', () => {
+      this._confirmExitGame();
     });
     document.getElementById('btn-chat-global')?.addEventListener('click', () => {
       this._openChatModal('global');

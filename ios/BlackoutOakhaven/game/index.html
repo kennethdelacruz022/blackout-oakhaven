@@ -64,6 +64,7 @@
           </button>
           <button id="btn-open-hud-editor" type="button" class="btn btn-outline">🎮 BUTTONS</button>
           <button id="btn-open-settings" class="btn btn-ghost">⚙ SETTINGS</button>
+          <button id="btn-exit-game" type="button" class="btn btn-exit" title="Exit Game">⏻ EXIT</button>
         </div>
       </header>
 
@@ -1001,7 +1002,10 @@
           </div>
 
           <div class="chat-sidebar-sec">
-            <div class="chat-sec-hdr">🟢 ONLINE USERS (<span id="chat-online-count">0</span>)</div>
+            <div class="chat-sec-hdr chat-sec-hdr-row">
+              <span>🟢 ONLINE USERS (<span id="chat-online-count">0</span>)</span>
+              <button id="btn-chat-refresh-users" type="button" class="chat-refresh-btn" title="Scan Online Players">↻</button>
+            </div>
             <div id="chat-online-list"></div>
           </div>
 
@@ -1025,6 +1029,19 @@
             <button id="btn-chat-send" type="button" class="btn btn-primary">SEND</button>
           </div>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. EXIT GAME CONFIRMATION MODAL -->
+  <section id="screen-exit-confirm" class="screen modal hidden">
+    <div class="exit-confirm-shell">
+      <div class="exit-confirm-icon">⏻</div>
+      <h3>EXIT BLACKOUT: OAKHAVEN?</h3>
+      <p id="exit-confirm-sub">Your settings &amp; friends are saved. Close the game now?</p>
+      <div class="exit-confirm-actions">
+        <button id="btn-exit-cancel" type="button" class="btn btn-outline">CANCEL</button>
+        <button id="btn-exit-confirm" type="button" class="btn btn-danger">EXIT GAME</button>
       </div>
     </div>
   </section>

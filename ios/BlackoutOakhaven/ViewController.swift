@@ -107,6 +107,7 @@ final class ViewController: UIViewController, WKScriptMessageHandler {
         ucc.add(self, name: "saveSettings")
         ucc.add(self, name: "setGyro")
         ucc.add(self, name: "vibrate")
+        ucc.add(self, name: "exitApp")
 
         let savedJson = UserDefaults.standard.string(forKey: Self.prefsKey) ?? ""
         let escapedSaved = jsEscape(savedJson)
@@ -137,6 +138,9 @@ final class ViewController: UIViewController, WKScriptMessageHandler {
             },
             vibrate: function(ms) {
               try { window.webkit.messageHandlers.vibrate.postMessage(Number(ms) || 18); } catch(e) {}
+            },
+            exitApp: function() {
+              try { window.webkit.messageHandlers.exitApp.postMessage(true); } catch(e) {}
             }
           };
         })();
@@ -179,6 +183,12 @@ final class ViewController: UIViewController, WKScriptMessageHandler {
             let gen = UIImpactFeedbackGenerator(style: style)
             gen.prepare()
             gen.impactOccurred()
+        case "exitApp":
+            stopGyro()
+            UIControl().sendAction(#selector(NSXPCConnection.suspend), to: UIApplication.shared, for: nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                exit(0)
+            }
         default:
             break
         }

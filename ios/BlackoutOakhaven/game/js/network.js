@@ -22,6 +22,8 @@ const INBOX_PREFIX = 'blackout_oakhaven/v2/inbox/';
 const INBOX_NAME_PREFIX = 'blackout_oakhaven/v2/inbox_name/';
 const GLOBAL_CHAT_TOPIC = 'blackout_oakhaven/v2/global_chat';
 const LOBBY_PRESENCE_TOPIC = 'blackout_oakhaven/v2/lobby_presence';
+const LOBBY_PRESENCE_PREFIX = 'blackout_oakhaven/v2/online/';
+const LOBBY_PRESENCE_WILDCARD = 'blackout_oakhaven/v2/online/+';
 
 const RTC_ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -153,6 +155,7 @@ export class MultiplayerClient {
     this._seenInboxIds = new Map(); // msgId -> ts
     this._seenChatIds = new Map(); // msgId -> ts
     this._msgSeq = 1;
+    this._lastPresenceReplyAt = 0;
 
     // Room timers
     this.pingInterval = null;
@@ -164,6 +167,7 @@ export class MultiplayerClient {
       window.addEventListener('online', () => this.refreshPublicRooms());
       window.addEventListener('android-resume', () => this.refreshPublicRooms());
       window.addEventListener('pagehide', () => {
+        this.announceLobbyPresence(true);
         if (this.connected && this.isHost && this.isPublicRoom && this.peers.size === 0) {
           this._announcePublicRoom(true);
         }
@@ -218,8 +222,9 @@ export class MultiplayerClient {
       });
       if (this.isHost && this.isPublicRoom) this._announcePublicRoom(false);
     }
-    if (this.isDirectoryOnline && this.friendIds.length > 0) {
-      this.broadcastPresenceToFriends(this.friendIds);
+    if (this.isDirectoryOnline) {
+      this.announceLobbyPresence();
+      if (this.friendIds.length > 0) this.broadcastPresenceToFriends(this.friendIds);
     }
   }
 
@@ -248,8 +253,9 @@ export class MultiplayerClient {
     if (this.isOnline && this.isHost && this.isPublicRoom) {
       this._announcePublicRoom(false);
     }
-    if (this.isDirectoryOnline && this.friendIds.length > 0) {
-      this.broadcastPresenceToFriends(this.friendIds);
+    if (this.isDirectoryOnline) {
+      this.announceLobbyPresence();
+      if (this.friendIds.length > 0) this.broadcastPresenceToFriends(this.friendIds);
     }
   }
 
@@ -482,8 +488,14 @@ export class MultiplayerClient {
     return { ...payload, sent };
   }
 
-  announceLobbyPresence() {
+  announceLobbyPresence(offline = false) {
     if (!this.isDirectoryOnline) return false;
+    const perUserTopic = LOBBY_PRESENCE_PREFIX + this.playerId;
+    if (offline) {
+      this._publishAllDir(perUserTopic, '', true);
+      return this._publishAllDir(LOBBY_PRESENCE_TOPIC, JSON.stringify({ t: 'lobby_leave', id: this.playerId, ts: Date.now() }), false);
+    }
+    const now = Date.now();
     const payload = {
       t: 'lobby_here',
       id: this.playerId,
@@ -491,9 +503,32 @@ export class MultiplayerClient {
       room: this.isOnline ? this.roomCode : '',
       inGame: Boolean(this.inGame),
       mapName: this.mapName,
-      ts: Date.now()
+      sentAt: now,
+      ts: now
     };
-    return this._publishAllDir(LOBBY_PRESENCE_TOPIC, JSON.stringify(payload), false);
+    const raw = JSON.stringify(payload);
+    // Retained per-player topic gives instant discovery (<100ms) for anyone joining or opening Chat;
+    // legacy topic preserves compatibility with older clients!
+    const okRet = this._publishAllDir(perUserTopic, raw, true);
+    const okLeg = this._publishAllDir(LOBBY_PRESENCE_TOPIC, raw, false);
+    return okRet || okLeg;
+  }
+
+  requestOnlineUsers() {
+    if (!this.isDirectoryOnline) return false;
+    const now = Date.now();
+    const whois = JSON.stringify({
+      t: 'lobby_whois',
+      from: this.playerId,
+      name: this.playerName,
+      room: this.isOnline ? this.roomCode : '',
+      inGame: Boolean(this.inGame),
+      mapName: this.mapName,
+      ts: now
+    });
+    this._publishAllDir(LOBBY_PRESENCE_TOPIC, whois, false);
+    this.announceLobbyPresence(false);
+    return true;
   }
 
   _recordOnlineUser(id, name, extra = {}) {
@@ -505,17 +540,50 @@ export class MultiplayerClient {
       room: extra.room !== undefined ? extra.room : (prev.room || ''),
       inGame: extra.inGame !== undefined ? Boolean(extra.inGame) : Boolean(prev.inGame),
       mapName: extra.mapName || prev.mapName || '',
-      ts: Date.now()
+      ts: extra.ts || Date.now()
     });
   }
 
   getOnlineUsers() {
     const now = Date.now();
-    const out = [];
-    for (const [uid, info] of this.onlineUsers.entries()) {
-      if (now - info.ts <= 55000) out.push(info);
+    const merged = new Map();
+    const addOrUpdate = (u) => {
+      if (!u || !u.id || u.id === this.playerId) return;
+      const prev = merged.get(u.id);
+      if (!prev || (u.ts || 0) >= (prev.ts || 0)) {
+        merged.set(u.id, {
+          id: u.id,
+          name: u.name || prev?.name || u.id,
+          room: u.room || prev?.room || '',
+          inGame: Boolean(u.inGame),
+          mapName: u.mapName || prev?.mapName || '',
+          ts: u.ts || now
+        });
+      }
+    };
+
+    // 1. Direct retained/heartbeat presence directory (fresh within 75s)
+    for (const [, info] of this.onlineUsers.entries()) {
+      if (now - info.ts <= 75000) addOrUpdate(info);
     }
-    return out.sort((a, b) => (b.ts - a.ts));
+    // 2. Active squad peers in our current online room
+    for (const [pid, peer] of this.peers.entries()) {
+      addOrUpdate({ id: pid, name: peer.name || pid, room: this.roomCode, inGame: this.inGame, mapName: this.mapName, ts: now });
+    }
+    // 3. Live public server hosts currently visible in the Server Browser
+    for (const r of this.publicRooms.values()) {
+      if (r.hostId && r.hostId !== this.playerId && (now - r.ts) < 25000) {
+        addOrUpdate({ id: r.hostId, name: r.hostName || r.hostId, room: r.room, inGame: r.inGame, mapName: r.mapName, ts: r.ts });
+      }
+    }
+    // 4. Fresh direct-inbox friend presence
+    for (const p of this.friendPresence.values()) {
+      if (p && p.id && p.id !== this.playerId && (now - p.ts) < 50000) {
+        addOrUpdate({ id: p.id, name: p.name || p.id, room: p.room || '', inGame: p.inGame, mapName: p.mapName || '', ts: p.ts });
+      }
+    }
+
+    return [...merged.values()].sort((a, b) => (b.ts - a.ts));
   }
 
   pingFriends(ids = this.friendIds) {
@@ -660,7 +728,7 @@ export class MultiplayerClient {
         }
         let usersChanged = false;
         for (const [uid, info] of this.onlineUsers.entries()) {
-          if (now - info.ts > 55000) {
+          if (now - info.ts > 75000) {
             this.onlineUsers.delete(uid);
             usersChanged = true;
           }
@@ -701,6 +769,7 @@ export class MultiplayerClient {
     }
     if (!anyStarted && this.isDirectoryOnline) {
       this._sendRoomQuery();
+      this.requestOnlineUsers();
       this.pingFriends(this.friendIds);
     }
     this._syncPrimaryDirRef();
@@ -713,14 +782,17 @@ export class MultiplayerClient {
         if (s.connected) this._pingSlot(s);
       }
       this._sendRoomQuery();
+      this.requestOnlineUsers();
       this.pingFriends(this.friendIds);
       this.cb.onSocialTick?.();
       if (this.isOnline && this.isHost && this.isPublicRoom) this._announcePublicRoom(false);
       this.cb.onPublicRooms?.(this.getPublicRoomList());
+      this.cb.onOnlineUsers?.(this.getOnlineUsers());
     }
   }
 
   closeAllDir() {
+    this.announceLobbyPresence(true);
     for (const s of this.dirPool.values()) {
       if (s.reconnectTimer) { clearTimeout(s.reconnectTimer); s.reconnectTimer = null; }
       if (s.ws) { try { s.ws.close(); } catch {} s.ws = null; }
@@ -802,6 +874,7 @@ export class MultiplayerClient {
           ws.send(buildMqttSubscribe(++slot.pktSeq, PUBLIC_ROOMS_WILDCARD));
           ws.send(buildMqttSubscribe(++slot.pktSeq, PUBLIC_QUERY_TOPIC));
           ws.send(buildMqttSubscribe(++slot.pktSeq, GLOBAL_CHAT_TOPIC));
+          ws.send(buildMqttSubscribe(++slot.pktSeq, LOBBY_PRESENCE_WILDCARD));
           ws.send(buildMqttSubscribe(++slot.pktSeq, LOBBY_PRESENCE_TOPIC));
           ws.send(buildMqttSubscribe(++slot.pktSeq, INBOX_PREFIX + this.playerId));
           const nk = normalizeNameKey(this.playerName);
@@ -828,13 +901,14 @@ export class MultiplayerClient {
           setTimeout(() => {
             this._sendRoomQuery();
             if (this.friendIds.length > 0) this.pingFriends(this.friendIds);
-            this.announceLobbyPresence();
+            this.requestOnlineUsers();
             this.cb.onDirectoryReady?.();
           }, 150);
           if (this.isOnline && this.isHost && this.isPublicRoom) {
             setTimeout(() => this._announcePublicRoom(false), 180);
           }
           this.cb.onPublicRooms?.(this.getPublicRoomList());
+          this.cb.onOnlineUsers?.(this.getOnlineUsers());
         } else if (pktType === 13) {
           if (slot.pingSentAt > 0) {
             const sample = Math.max(1, Math.round(performance.now() - slot.pingSentAt));
@@ -881,13 +955,69 @@ export class MultiplayerClient {
             return;
           }
 
-          // Worldwide Online Lobby Presence Directory (enables DMing any random online player!)
+          // Per-Player Retained Worldwide Online Presence Directory (instant discovery on connect!)
+          if (topicStr.startsWith(LOBBY_PRESENCE_PREFIX)) {
+            const uidFromTopic = topicStr.slice(LOBBY_PRESENCE_PREFIX.length);
+            if (!rawStr) {
+              if (uidFromTopic && this.onlineUsers.delete(uidFromTopic)) {
+                this.cb.onOnlineUsers?.(this.getOnlineUsers());
+              }
+              return;
+            }
+            try {
+              const data = JSON.parse(rawStr);
+              const uid = (data && data.id) || uidFromTopic;
+              if (!uid || uid === this.playerId) return;
+              const isRetained = (header & 0x01) !== 0;
+              const now = Date.now();
+              if (data.t === 'lobby_leave' || data.offline) {
+                if (this.onlineUsers.delete(uid)) this.cb.onOnlineUsers?.(this.getOnlineUsers());
+                return;
+              }
+              const sentAt = Number(data.sentAt || data.ts) || 0;
+              if (isRetained && sentAt && Math.abs(now - sentAt) > 180000) {
+                return; // Skip stale retained presence from a crashed/closed older session
+              }
+              this._recordOnlineUser(uid, data.name || uid, {
+                room: data.room || '',
+                inGame: data.inGame,
+                mapName: data.mapName || '',
+                ts: now
+              });
+              this.cb.onOnlineUsers?.(this.getOnlineUsers());
+            } catch {}
+            return;
+          }
+
+          // Legacy & Whois Lobby Presence Topic (instant bidirectional discovery + backwards compatibility!)
           if (topicStr === LOBBY_PRESENCE_TOPIC) {
             try {
               const data = JSON.parse(rawStr);
-              if (!data || data.t !== 'lobby_here' || !data.id || data.id === this.playerId) return;
-              this._recordOnlineUser(data.id, data.name, { room: data.room || '', inGame: data.inGame, mapName: data.mapName || '' });
-              this.cb.onOnlineUsers?.(this.getOnlineUsers());
+              if (!data) return;
+              if (data.t === 'lobby_leave' && data.id) {
+                if (this.onlineUsers.delete(data.id)) this.cb.onOnlineUsers?.(this.getOnlineUsers());
+                return;
+              }
+              if (data.t === 'lobby_whois') {
+                if (data.from && data.from !== this.playerId) {
+                  this._recordOnlineUser(data.from, data.name || data.from, {
+                    room: data.room || '',
+                    inGame: data.inGame,
+                    mapName: data.mapName || ''
+                  });
+                  this.cb.onOnlineUsers?.(this.getOnlineUsers());
+                  const now = Date.now();
+                  if (now - this._lastPresenceReplyAt > 1500) {
+                    this._lastPresenceReplyAt = now;
+                    this.announceLobbyPresence(false);
+                  }
+                }
+                return;
+              }
+              if (data.t === 'lobby_here' && data.id && data.id !== this.playerId) {
+                this._recordOnlineUser(data.id, data.name, { room: data.room || '', inGame: data.inGame, mapName: data.mapName || '' });
+                this.cb.onOnlineUsers?.(this.getOnlineUsers());
+              }
             } catch {}
             return;
           }
@@ -930,6 +1060,11 @@ export class MultiplayerClient {
             if (this.isOnline && this.isHost && this.isPublicRoom) {
               this._announcePublicRoom(false);
             }
+            const now = Date.now();
+            if (now - this._lastPresenceReplyAt > 1800) {
+              this._lastPresenceReplyAt = now;
+              this.announceLobbyPresence(false);
+            }
             return;
           }
 
@@ -967,6 +1102,15 @@ export class MultiplayerClient {
                   brokerUrl: data.brokerUrl || slot.url || PUBLIC_BROKERS[0],
                   ts: now
                 });
+                if (data.hostId && data.hostId !== this.playerId) {
+                  this._recordOnlineUser(data.hostId, data.hostName || data.hostId, {
+                    room: data.room,
+                    inGame: Boolean(data.inGame),
+                    mapName: data.mapName || '',
+                    ts: now
+                  });
+                  this.cb.onOnlineUsers?.(this.getOnlineUsers());
+                }
               }
               this.cb.onPublicRooms?.(this.getPublicRoomList());
             }

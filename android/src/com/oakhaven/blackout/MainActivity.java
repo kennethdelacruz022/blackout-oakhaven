@@ -384,5 +384,20 @@ public class MainActivity extends Activity implements SensorEventListener {
             } catch (Exception ignored) {
             }
         }
+
+        @JavascriptInterface
+        public void exitApp() {
+            activity.runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                        activity.finishAndRemoveTask();
+                    } else {
+                        activity.finishAffinity();
+                    }
+                } catch (Exception ignored) {
+                    activity.finish();
+                }
+            });
+        }
     }
 }

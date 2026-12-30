@@ -2943,5 +2943,125 @@ html, body {
   flex-shrink: 0;
 }
 
+/* ========================================================================= */
+/* v3.6.3 MAIN MENU EXIT BUTTON & ONLINE USERS PRESENCE REFRESH              */
+/* ========================================================================= */
+.header-right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.btn-exit {
+  background: rgba(168, 28, 28, 0.24);
+  border: 1px solid rgba(244, 67, 54, 0.58);
+  color: #ffb8b3;
+  font-weight: 800;
+}
+.btn-exit:hover,
+.btn-exit:active {
+  background: rgba(211, 47, 47, 0.45);
+  border-color: rgba(255, 110, 100, 0.85);
+  color: #ffffff;
+}
+.chat-sec-hdr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.chat-refresh-btn {
+  appearance: none;
+  background: rgba(79, 195, 247, 0.14);
+  border: 1px solid rgba(79, 195, 247, 0.38);
+  color: #9de2ff;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.chat-refresh-btn:active {
+  transform: rotate(120deg);
+}
+.chat-user-me {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(34, 197, 94, 0.11);
+  border: 1px solid rgba(74, 222, 128, 0.32);
+  color: #d7fbe5;
+  font-size: 11px;
+  font-weight: 700;
+}
+.chat-me-tag {
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.7px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(34, 197, 94, 0.25);
+  color: #86efac;
+  flex-shrink: 0;
+}
+.exit-confirm-shell {
+  width: min(92vw, 390px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 20px 22px;
+  background: rgba(10, 14, 20, 0.97);
+  border: 1.5px solid rgba(244, 67, 54, 0.55);
+  border-radius: 12px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.9);
+}
+.exit-confirm-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  color: #ff8a80;
+  background: rgba(211, 47, 47, 0.2);
+  border: 1px solid rgba(244, 67, 54, 0.5);
+}
+.exit-confirm-shell h3 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 1.5px;
+  color: #fff3f2;
+}
+.exit-confirm-shell p {
+  margin: 0;
+  font-size: 12px;
+  color: #9cb4ca;
+  line-height: 1.45;
+}
+.exit-confirm-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+.exit-confirm-actions .btn {
+  flex: 1;
+}
+@media (max-width: 900px) and (orientation: landscape) {
+  .header-right {
+    gap: 5px;
+  }
+  .header-right .btn {
+    padding: 5px 8px;
+    font-size: 10.5px;
+  }
+}
+
+
 
 
