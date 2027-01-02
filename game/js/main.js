@@ -3165,9 +3165,6 @@ class BlackoutGame {
     });
 
     this._bindMultiTouchTap(document.getElementById('btn-reload'), () => this.weapons.startReload(this.audio));
-    this._bindMultiTouchTap(document.getElementById('ammo-box'), () => this.weapons.startReload(this.audio));
-    this._bindMultiTouchTap(document.getElementById('btn-wpn-prev'), () => this._cycleWeapon(-1));
-    this._bindMultiTouchTap(document.getElementById('btn-wpn-next'), () => this._cycleWeapon(1));
 
     this._bindMultiTouchTap(document.getElementById('btn-knife'), () => {
       const meleeId = (this.weapons.currentId === 'fireaxe' || this.weapons.unlocked.fireaxe) ? 'fireaxe' : 'knife';
@@ -5298,87 +5295,114 @@ class BlackoutGame {
     if (this.net.isOnline && this.net.isHost) this.net.send({ t: 'mission', m: this.mission });
   }
 
-  _getWeaponIcon(id, w) {
-    if (id === 'fireaxe') return '🪓';
-    if (w.type === 'melee') return '🔪';
-    if (id === 'shotgun' || id === 'spas12' || id === 'aa12' || id === 'doublebarrel') return '💥';
-    if (id === 'm249' || id === 'rpk' || id === 'm60') return '🔥';
-    if (id === 'sniper' || id === 'barrett' || id === 'mk14') return '🎯';
-    return '🔫';
+  _getWeaponSvg(id, w) {
+    if (id === 'fireaxe') {
+      return '<svg class="ws-svg" viewBox="0 0 64 22" fill="currentColor"><rect x="6" y="10" width="44" height="3.2" rx="1.4"/><path d="M44 4h11c2 4 2 10 0 14H45c2-4 1-10-1-14z"/></svg>';
+    }
+    if (w.type === 'melee') {
+      return '<svg class="ws-svg" viewBox="0 0 64 22" fill="currentColor"><rect x="8" y="9.5" width="14" height="4" rx="1.4"/><rect x="21" y="7" width="2.8" height="9" rx="1"/><path d="M24 8.5h26l8 3-10 3.5H24z"/></svg>';
+    }
+    if (id === 'pistol' || id === 'glock19' || id === 'deagle' || id === 'revolver' || id === 'usp45') {
+      return '<svg class="ws-svg" viewBox="0 0 64 20" fill="currentColor"><path d="M16 4h28v5H27l-3 9h-7l3-9h-4z"/><rect x="44" y="5" width="6" height="2.6" rx="0.8"/></svg>';
+    }
+    if (id === 'shotgun' || id === 'spas12' || id === 'aa12' || id === 'doublebarrel') {
+      return '<svg class="ws-svg" viewBox="0 0 64 20" fill="currentColor"><path d="M4 11l12-4h44v3H38v2.5H28V10H18l-4 5H4z"/><rect x="30" y="11" width="15" height="3" rx="1"/></svg>';
+    }
+    if (id === 'smg' || id === 'mp7' || id === 'ump45' || id === 'vector' || id === 'p90' || id === 'aks74u') {
+      return '<svg class="ws-svg" viewBox="0 0 64 20" fill="currentColor"><path d="M8 7h38v5H38l2 7h-5l-2-7H22l-2 6h-5l2-6H8z"/><rect x="46" y="8" width="10" height="2.5" rx="0.8"/></svg>';
+    }
+    if (id === 'm249' || id === 'rpk' || id === 'm60') {
+      return '<svg class="ws-svg" viewBox="0 0 64 20" fill="currentColor"><path d="M3 7h46v5H39v6H29v-6H17l-2 6h-5l2-6H3z"/><rect x="49" y="8" width="12" height="2.8" rx="0.8"/><rect x="20" y="4.5" width="10" height="2" rx="0.6"/></svg>';
+    }
+    if (id === 'sniper' || id === 'barrett' || id === 'mk14') {
+      return '<svg class="ws-svg" viewBox="0 0 64 20" fill="currentColor"><path d="M2 10l12-2.5h48v2.6H34v4h-6v-4H18l-4 5H2z"/><rect x="20" y="3.5" width="18" height="3" rx="1.2"/></svg>';
+    }
+    // Assault rifles (M4A1, AK-74M, SCAR-H, AUG)
+    return '<svg class="ws-svg" viewBox="0 0 64 20" fill="currentColor"><path d="M4 7.5h44v4.5H37l2.5 6.5h-5.2L32 12H20l-2 6h-5l2-6H4z"/><rect x="48" y="8.5" width="12" height="2.4" rx="0.7"/><rect x="22" y="4.5" width="9" height="2.4" rx="0.7"/></svg>';
   }
 
-  _cycleWeapon(dir = 1) {
-    if (!this.weapons || !this.player?.alive) return;
-    const owned = WEAPON_ORDER.filter((id) => this.weapons.unlocked[id]);
-    if (owned.length <= 1) return;
-    const idx = Math.max(0, owned.indexOf(this.weapons.currentId));
-    const nextId = owned[(idx + dir + owned.length) % owned.length];
-    if (nextId && this.weapons.equip(nextId)) {
-      this._refreshWeaponStrip();
+  _syncHotbarSlots() {
+    if (!this._hotbarGuns) this._hotbarGuns = [];
+    const ownedGuns = WEAPON_ORDER.filter((id) => this.weapons.unlocked[id] && WEAPONS[id]?.type === 'gun');
+    // Prune dropped/unowned guns
+    this._hotbarGuns = this._hotbarGuns.filter((id) => ownedGuns.includes(id));
+    // Ensure currently equipped gun is always visible in Slot 1 or Slot 2
+    const cur = this.weapons.currentId;
+    if (cur && WEAPONS[cur]?.type === 'gun' && ownedGuns.includes(cur)) {
+      if (!this._hotbarGuns.includes(cur)) {
+        if (this._hotbarGuns.length < 2) this._hotbarGuns.push(cur);
+        else this._hotbarGuns[0] = cur;
+      }
     }
+    // Fill up to 2 primary/secondary firearm slots from owned guns
+    for (const gid of ownedGuns) {
+      if (this._hotbarGuns.length >= 2) break;
+      if (!this._hotbarGuns.includes(gid)) this._hotbarGuns.push(gid);
+    }
+    return { guns: this._hotbarGuns.slice(0, 2), extraCount: Math.max(0, ownedGuns.length - 2) };
   }
 
   _refreshWeaponStrip() {
-    const slots = document.getElementById('weapon-slots') || document.getElementById('weapon-strip');
-    if (!slots) return;
-    slots.innerHTML = '';
-    const owned = WEAPON_ORDER.filter((id) => this.weapons.unlocked[id]);
-    let activeBtn = null;
-    for (const id of owned) {
+    const strip = document.getElementById('weapon-strip');
+    if (!strip) return;
+    strip.innerHTML = '';
+
+    const { guns, extraCount } = this._syncHotbarSlots();
+    // Pick best melee (or currently equipped melee) for Slot 3
+    const curW = WEAPONS[this.weapons.currentId];
+    let meleeId = (curW && curW.type === 'melee' && this.weapons.unlocked[curW.id])
+      ? curW.id
+      : (this.weapons.unlocked.fireaxe ? 'fireaxe' : this.weapons.unlocked.machete ? 'machete' : 'knife');
+    if (!this.weapons.unlocked[meleeId]) meleeId = null;
+
+    const displayIds = [...guns];
+    if (meleeId) displayIds.push(meleeId);
+
+    displayIds.forEach((id, idx) => {
       const w = WEAPONS[id];
-      if (!w) continue;
+      if (!w) return;
       const isMelee = w.type === 'melee';
+      const isActive = this.weapons.currentId === id;
       const am = this.weapons.ammo[id] || { mag: 0, reserve: 0 };
-      const ammoTxt = isMelee ? '∞' : String(am.mag);
-      const isEmpty = !isMelee && am.mag <= 0;
+      const pct = isMelee ? 100 : Math.round((Math.max(0, am.mag) / Math.max(1, w.magSize || 1)) * 100);
+      const lowAmmo = !isMelee && pct <= 25;
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'wpn-slot' + (this.weapons.currentId === id ? ' active' : '');
+      btn.className = 'wpn-slot' + (isMelee ? ' melee-slot' : '') + (isActive ? ' active' : '') + (lowAmmo ? ' low-ammo' : '');
       btn.dataset.wpnId = id;
       btn.innerHTML = `
         <div class="wpn-slot-top">
-          <span class="ws-icon">${this._getWeaponIcon(id, w)}</span>
-          <span class="ws-ammo${isEmpty ? ' empty' : ''}">${ammoTxt}</span>
+          <span class="ws-idx">${idx + 1}</span>
+          <span class="ws-name">${w.shortName}</span>
         </div>
-        <div class="ws-name">${w.shortName}</div>
+        ${this._getWeaponSvg(id, w)}
+        ${isMelee ? '' : `
+          <div class="ws-ammo-row">
+            <span class="ws-mag">${am.mag}</span><span class="ws-sep">/</span><span class="ws-res">${am.reserve}</span>
+          </div>
+          <div class="ws-mag-bar"><div class="ws-mag-fill" style="width:${pct}%"></div></div>
+        `}
       `;
 
-      // Swipe-friendly tap handler: allows smooth horizontal scrolling on touchscreens & equips on tap!
-      let sx = 0, sy = 0, moved = false, lastTapMs = 0;
-      btn.addEventListener('touchstart', (e) => {
-        if (this.hudEditMode) return;
-        e.stopPropagation();
-        const t = e.changedTouches[0];
-        if (t) { sx = t.clientX; sy = t.clientY; moved = false; }
-      }, { passive: true });
-      btn.addEventListener('touchmove', (e) => {
-        const t = e.changedTouches[0];
-        if (t && (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10)) moved = true;
-      }, { passive: true });
-      btn.addEventListener('touchend', (e) => {
-        if (this.hudEditMode || moved) return;
-        e.stopPropagation();
-        lastTapMs = performance.now();
-        if (this.weapons.equip(id)) this._refreshWeaponStrip();
-      }, { passive: true });
-      btn.addEventListener('click', () => {
-        if (this.hudEditMode) return;
-        if (performance.now() - lastTapMs < 420) return;
-        if (this.weapons.equip(id)) this._refreshWeaponStrip();
+      this._bindMultiTouchTap(btn, () => {
+        if (this.weapons.currentId === id) {
+          if (!isMelee) this.weapons.startReload(this.audio);
+        } else if (this.weapons.equip(id)) {
+          this._refreshWeaponStrip();
+        }
       });
+      strip.appendChild(btn);
+    });
 
-      if (this.weapons.currentId === id) activeBtn = btn;
-      slots.appendChild(btn);
-    }
-
-    const prevBtn = document.getElementById('btn-wpn-prev');
-    const nextBtn = document.getElementById('btn-wpn-next');
-    if (prevBtn) prevBtn.disabled = owned.length <= 1;
-    if (nextBtn) nextBtn.disabled = owned.length <= 1;
-    if (activeBtn) {
-      const targetLeft = activeBtn.offsetLeft - (slots.clientWidth - activeBtn.offsetWidth) / 2;
-      slots.scrollLeft = Math.max(0, targetLeft);
+    if (extraCount > 0) {
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'wpn-more-btn';
+      moreBtn.title = 'Open Backpack to Swap Weapons';
+      moreBtn.innerHTML = `+${extraCount}<span>BAG</span>`;
+      this._bindMultiTouchTap(moreBtn, () => this._toggleBag());
+      strip.appendChild(moreBtn);
     }
   }
 
@@ -7144,17 +7168,11 @@ class BlackoutGame {
         barHp: document.getElementById('bar-hp'),
         valHp: document.getElementById('val-hp'),
         barStam: document.getElementById('bar-stamina'),
-        valStam: document.getElementById('val-stamina'),
         bleedEl: document.getElementById('status-bleed'),
         infEl: document.getElementById('status-infect'),
         fxInf: document.getElementById('fx-infection'),
         healBtn: document.getElementById('btn-heal'),
         fxBlood: document.getElementById('fx-blood'),
-        ammoBox: document.getElementById('ammo-box'),
-        barAmmo: document.getElementById('bar-ammo'),
-        wpnName: document.getElementById('hud-weapon-name'),
-        ammoMag: document.getElementById('hud-ammo-mag'),
-        ammoRes: document.getElementById('hud-ammo-res'),
         reloadPill: document.getElementById('reload-pill'),
         fxScope: document.getElementById('fx-scope'),
         chEl: document.getElementById('crosshair'),
@@ -7180,7 +7198,6 @@ class BlackoutGame {
     if (stamRounded !== hc.lastStam) {
       hc.lastStam = stamRounded;
       if (hc.barStam) hc.barStam.style.width = `${stamRounded}%`;
-      if (hc.valStam) hc.valStam.textContent = stamRounded;
     }
 
     this.player.bloodAlpha = Math.max(0, this.player.bloodAlpha - dt * 1.15);
@@ -7191,30 +7208,27 @@ class BlackoutGame {
 
     const w = this.weapons.currentWeapon;
     const am = this.weapons.currentAmmo;
-    const wName = w.name.toUpperCase();
     const isMelee = w.type === 'melee';
-    const magStr = isMelee ? '∞' : String(am.mag);
-    const resStr = isMelee ? (w.id === 'fireaxe' ? 'AXE' : 'BLADE') : String(am.reserve);
-    if (wName !== hc.lastWpn && hc.wpnName) { hc.lastWpn = wName; hc.wpnName.textContent = wName; }
-    if (magStr !== hc.lastMag) {
-      hc.lastMag = magStr;
-      if (hc.ammoMag) hc.ammoMag.textContent = magStr;
-      const activeAmmoBadge = document.querySelector('#weapon-slots .wpn-slot.active .ws-ammo');
-      if (activeAmmoBadge) {
-        activeAmmoBadge.textContent = magStr;
-        activeAmmoBadge.classList.toggle('empty', !isMelee && am.mag <= 0);
-      }
-    }
-    if (resStr !== hc.lastRes && hc.ammoRes) { hc.lastRes = resStr; hc.ammoRes.textContent = resStr; }
+    const magStr = isMelee ? '' : String(am.mag);
+    const resStr = isMelee ? '' : String(am.reserve);
     const ammoPct = isMelee ? 100 : Math.round((Math.max(0, am.mag) / Math.max(1, w.magSize || 1)) * 100);
-    if (ammoPct !== hc.lastAmmoPct) {
-      hc.lastAmmoPct = ammoPct;
-      if (hc.barAmmo) hc.barAmmo.style.width = `${ammoPct}%`;
-    }
     const lowAmmo = !isMelee && ammoPct <= 25;
-    if (lowAmmo !== hc.lastLowAmmo) {
+    if (magStr !== hc.lastMag || resStr !== hc.lastRes || ammoPct !== hc.lastAmmoPct || lowAmmo !== hc.lastLowAmmo || w.id !== hc.lastWpn) {
+      hc.lastWpn = w.id;
+      hc.lastMag = magStr;
+      hc.lastRes = resStr;
+      hc.lastAmmoPct = ammoPct;
       hc.lastLowAmmo = lowAmmo;
-      if (hc.ammoBox) hc.ammoBox.classList.toggle('low-ammo', lowAmmo);
+      const activeCard = document.querySelector(`#weapon-strip .wpn-slot[data-wpn-id="${w.id}"]`);
+      if (activeCard && !isMelee) {
+        const magEl = activeCard.querySelector('.ws-mag');
+        const resEl = activeCard.querySelector('.ws-res');
+        const fillEl = activeCard.querySelector('.ws-mag-fill');
+        if (magEl) magEl.textContent = magStr;
+        if (resEl) resEl.textContent = resStr;
+        if (fillEl) fillEl.style.width = `${ammoPct}%`;
+        activeCard.classList.toggle('low-ammo', lowAmmo);
+      }
     }
     const reloading = Boolean(this.weapons.reloading);
     if (reloading !== hc.lastReload && hc.reloadPill) {
