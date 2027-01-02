@@ -1334,28 +1334,46 @@ input[type="text"], select {
   transition: opacity 0.18s linear;
 }
 
-/* Bottom HUD Bar */
+/* Bottom HUD Bar — Unified Ergonomic Mobile Dock */
 .hud-bottom {
   position: fixed;
-  left: calc(14px + var(--safe-l));
-  right: calc(14px + var(--safe-r));
+  left: calc(12px + var(--safe-l));
+  right: calc(12px + var(--safe-r));
   bottom: calc(8px + var(--safe-b));
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   z-index: 15;
 }
 
 .vitals-box {
-  width: 165px;
-  background: rgba(7, 11, 16, 0.76);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
-  padding: 6px 8px;
+  position: relative;
+  width: 156px;
+  height: 46px;
+  background: linear-gradient(180deg, rgba(11, 16, 24, 0.86), rgba(6, 10, 15, 0.90));
+  border: 1px solid rgba(160, 190, 220, 0.22);
+  border-radius: 8px;
+  padding: 6px 9px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+  transition: border-color 0.15s ease;
+}
+.vitals-box.low-hp {
+  border-color: rgba(255, 76, 76, 0.72);
+  box-shadow: 0 0 14px rgba(255, 50, 50, 0.32);
+}
+.vitals-box .status-badges {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
 }
 
 .bar-row {
@@ -1364,8 +1382,11 @@ input[type="text"], select {
   gap: 6px;
 }
 
-.bar-lbl { font-size: 9.5px; font-weight: 800; color: var(--text-dim); width: 18px; }
-.bar-num { font-family: monospace; font-size: 11px; font-weight: 800; width: 26px; text-align: right; }
+.bar-lbl { font-size: 10px; font-weight: 800; width: 14px; text-align: center; line-height: 1; }
+.hp-lbl { color: #ff6b6b; }
+.st-lbl { color: #6cd5ff; }
+.bar-num { font-family: monospace; font-size: 11px; font-weight: 800; width: 24px; text-align: right; color: #eef5fc; }
+.bar-num.st-num { color: #9ad8f5; font-size: 10px; }
 
 .bar-track {
   flex: 1;
@@ -1376,39 +1397,115 @@ input[type="text"], select {
 }
 
 .bar-fill { height: 100%; transition: width 0.12s ease; }
-.bar-fill.hp { background: linear-gradient(90deg, #b71c1c, #43c57b); }
+.bar-fill.hp { background: linear-gradient(90deg, #c62828, #43c57b); }
 .bar-fill.st { background: linear-gradient(90deg, #2d88b5, #6cd5ff); }
 
 .weapon-strip {
   display: flex;
-  gap: 5px;
+  align-items: center;
+  gap: 4px;
   pointer-events: auto;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  max-width: 48vw;
-  scrollbar-width: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 480px;
+  height: 46px;
+  padding: 3px;
+  background: linear-gradient(180deg, rgba(10, 15, 22, 0.84), rgba(5, 9, 14, 0.90));
+  border: 1px solid rgba(160, 190, 220, 0.22);
+  border-radius: 9px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.52);
 }
-.weapon-strip::-webkit-scrollbar { display: none; }
+
+.wpn-nav-btn {
+  width: 30px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(160, 190, 220, 0.24);
+  background: rgba(22, 32, 44, 0.86);
+  color: #cfe0f2;
+  font-size: 12px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.12s ease, transform 0.08s ease;
+}
+.wpn-nav-btn:active { transform: scale(0.92); background: rgba(230, 168, 58, 0.28); color: #fff; }
+.wpn-nav-btn:disabled { opacity: 0.32; pointer-events: none; }
+
+.weapon-slots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  touch-action: pan-x !important;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 0 4px;
+}
+.weapon-slots::-webkit-scrollbar { display: none; }
 
 .wpn-slot {
-  padding: 5px 9px;
-  border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(8, 12, 18, 0.78);
+  height: 38px;
+  min-width: 66px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(160, 190, 220, 0.22);
+  background: rgba(14, 21, 30, 0.88);
   color: #a9b8c7;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 2px;
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
+  touch-action: pan-x !important;
+  transition: border-color 0.12s ease, background 0.12s ease, transform 0.08s ease;
+}
+.wpn-slot:active { transform: scale(0.95); }
+
+.wpn-slot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  line-height: 1;
+}
+.ws-icon { font-size: 11px; line-height: 1; }
+.ws-ammo {
+  font-family: monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #93acc4;
+}
+.ws-ammo.empty { color: #ff6262; }
+
+.ws-name {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-align: left;
+  line-height: 1.05;
+  color: #c8d7e6;
 }
 
 .wpn-slot.active {
   border-color: var(--amber);
-  background: rgba(230, 168, 58, 0.24);
-  color: #fff;
+  background: linear-gradient(180deg, rgba(230, 168, 58, 0.30), rgba(140, 88, 18, 0.26));
+  box-shadow: inset 0 2px 0 rgba(255, 216, 118, 0.65), 0 0 10px rgba(230, 168, 58, 0.25);
 }
+.wpn-slot.active .ws-name { color: #ffffff; }
+.wpn-slot.active .ws-ammo { color: #ffe09a; }
+.wpn-slot.active .ws-ammo.empty { color: #ff7878; }
 
 /* 7-Map Lobby Selector (5 Sandbox + 2 NMRiH Objective Escape) */
 .map-selector {
@@ -1546,30 +1643,74 @@ input[type="text"], select {
 }
 
 .ammo-box {
+  position: relative;
   text-align: right;
-  background: rgba(7, 11, 16, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 6px;
-  padding: 5px 10px;
-  min-width: 120px;
+  background: linear-gradient(180deg, rgba(11, 16, 24, 0.86), rgba(6, 10, 15, 0.90));
+  border: 1px solid rgba(160, 190, 220, 0.22);
+  border-radius: 8px;
+  padding: 5px 10px 6px;
+  min-width: 138px;
+  max-width: 174px;
+  height: 46px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: auto;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+  transition: border-color 0.14s ease, transform 0.08s ease;
+}
+.ammo-box:active { transform: scale(0.97); }
+.ammo-box.low-ammo {
+  border-color: rgba(255, 82, 82, 0.72);
+  box-shadow: 0 0 14px rgba(255, 66, 66, 0.28);
+}
+.ammo-box.low-ammo #hud-ammo-mag { color: #ff6666; }
+
+.ammo-top-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
 }
 
 .wpn-name {
-  font-size: 9.5px;
+  font-size: 8.5px;
   font-weight: 800;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.7px;
   color: var(--amber);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 152px;
 }
 
 .ammo-nums {
   font-family: monospace;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 900;
-  line-height: 1.1;
+  line-height: 1.0;
 }
 
-.ammo-sep { color: var(--text-dim); font-size: 14px; margin: 0 2px; }
-#hud-ammo-res { color: #b0c2d4; font-size: 15px; }
+.ammo-sep { color: var(--text-dim); font-size: 12px; margin: 0 2px; }
+#hud-ammo-res { color: #a9bed2; font-size: 13px; }
+
+.ammo-bar-track {
+  width: 100%;
+  height: 3.5px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-top: 2px;
+}
+.ammo-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #e6a83a, #ffd56b);
+  transition: width 0.12s ease, background 0.15s ease;
+}
+.ammo-box.low-ammo .ammo-bar-fill {
+  background: linear-gradient(90deg, #cc2222, #ff5e5e);
+}
 
 /* Pause Modal — bounded height, smooth touch scroll & 2-col landscape fit */
 .pause-card {
@@ -3153,10 +3294,10 @@ html, body {
 /* v3.7.0 PUSH-TO-TALK SQUAD VOICE CHAT HUD                                  */
 /* ========================================================================= */
 .btn-pos-ptt {
-  right: 196px;
-  bottom: 104px;
-  width: 50px;
-  height: 50px;
+  right: 214px;
+  bottom: 94px;
+  width: 48px;
+  height: 48px;
 }
 .ctrl-ptt {
   border-color: rgba(74, 222, 128, 0.55) !important;

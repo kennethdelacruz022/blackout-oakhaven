@@ -820,33 +820,41 @@
       <button id="btn-fire" class="ctrl-fire btn-pos-fire">FIRE</button>
     </div>
 
-    <!-- Bottom Status: Health, Weapon Slots & Ammo -->
+    <!-- Bottom Status: Health, Ergonomic Weapon Hotbar & Ammo -->
     <div class="hud-bottom">
-      <div class="vitals-box">
+      <div id="vitals-box" class="vitals-box">
         <div class="status-badges">
           <span id="status-bleed" class="status-pill bleed hidden">BLEEDING</span>
           <span id="status-infect" class="status-pill infect hidden">INFECTED</span>
         </div>
         <div class="bar-row">
-          <span class="bar-lbl">HP</span>
+          <span class="bar-lbl hp-lbl">❤</span>
           <div class="bar-track"><div id="bar-hp" class="bar-fill hp" style="width:100%"></div></div>
           <span id="val-hp" class="bar-num">100</span>
         </div>
         <div class="bar-row">
-          <span class="bar-lbl">ST</span>
+          <span class="bar-lbl st-lbl">⚡</span>
           <div class="bar-track"><div id="bar-stamina" class="bar-fill st" style="width:100%"></div></div>
+          <span id="val-stamina" class="bar-num st-num">100</span>
         </div>
       </div>
 
-      <div id="weapon-strip" class="weapon-strip"></div>
+      <div id="weapon-strip" class="weapon-strip">
+        <button id="btn-wpn-prev" type="button" class="wpn-nav-btn" title="Previous Weapon">◀</button>
+        <div id="weapon-slots" class="weapon-slots"></div>
+        <button id="btn-wpn-next" type="button" class="wpn-nav-btn" title="Next Weapon">▶</button>
+      </div>
 
-      <div class="ammo-box">
-        <div id="hud-weapon-name" class="wpn-name">M9 TACTICAL 9MM</div>
+      <div id="ammo-box" class="ammo-box" title="Tap to Reload">
+        <div class="ammo-top-row">
+          <div id="hud-weapon-name" class="wpn-name">M9 TACTICAL 9MM</div>
+        </div>
         <div class="ammo-nums">
           <span id="hud-ammo-mag">15</span>
           <span class="ammo-sep">/</span>
           <span id="hud-ammo-res">45</span>
         </div>
+        <div class="ammo-bar-track"><div id="bar-ammo" class="ammo-bar-fill" style="width:100%"></div></div>
       </div>
     </div>
 
