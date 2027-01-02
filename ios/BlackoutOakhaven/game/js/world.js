@@ -32,7 +32,7 @@ export class BlackoutVillage {
     this._customTextures = [];
     this.nmoGates = {};
     this.elevationZones = [];
-    this.isNmoMap = this.mapId === 'nmo_broadway' || this.mapId === 'nmo_shelter' || this.mapId === 'nmo_canals' || this.mapId === 'nmo_subway' || this.mapId === 'nmo_asylum';
+    this.isNmoMap = this.mapId === 'nmo_broadway' || this.mapId === 'nmo_shelter' || this.mapId === 'nmo_canals' || this.mapId === 'nmo_subway' || this.mapId === 'nmo_asylum' || this.mapId === 'nmo_hospital' || this.mapId === 'nmo_prison' || this.mapId === 'nmo_docks';
     this.nmoSpawn = this.isNmoMap ? { x: 0, z: 112 } : null;
     this.worldRadius = this.isNmoMap ? 126 : 174; // 348m x 348m massive sandbox maps (51 buildings + woods, canals & undergrounds!), 152m x 244m multi-wing NMRiH marathons!
 
@@ -48,6 +48,12 @@ export class BlackoutVillage {
       this._buildNmoSubwayMap();
     } else if (this.mapId === 'nmo_asylum') {
       this._buildNmoAsylumMap();
+    } else if (this.mapId === 'nmo_hospital') {
+      this._buildNmoHospitalMap();
+    } else if (this.mapId === 'nmo_prison') {
+      this._buildNmoPrisonMap();
+    } else if (this.mapId === 'nmo_docks') {
+      this._buildNmoDocksMap();
     } else if (this.mapId === 'hospital') {
       this._buildHospitalMap();
     } else if (this.mapId === 'industrial') {
@@ -716,12 +722,12 @@ export class BlackoutVillage {
   _furnishHouseHorrorInterior({ id, name, x, z, w, d, h, doorSide, lightType, graffiti, tableX, tableZ, drumX, drumZ, doorPos, doorInPos }) {
     const hash = Math.abs(Math.round(x * 13 + z * 29 + (id ? id.charCodeAt(0) * 17 : 7)));
     const nm = String(name || '').toUpperCase();
-    const isMedical = this.mapId === 'hospital' || this.mapId === 'asylum' || this.mapId === 'nmo_asylum' ||
-      /WARD|MORGUE|CLINIC|PHARM|AUTOPSY|SHOCK|CELL|TRIAGE|LAB|MEDICAL|LOBOTOMY|HYDRO|ISOLATION|DISPENSARY|SEDATIVE/.test(nm);
+    const isMedical = this.mapId === 'hospital' || this.mapId === 'asylum' || this.mapId === 'nmo_asylum' || this.mapId === 'nmo_hospital' ||
+      /WARD|MORGUE|CLINIC|PHARM|AUTOPSY|SHOCK|CELL|TRIAGE|LAB|MEDICAL|LOBOTOMY|HYDRO|ISOLATION|DISPENSARY|SEDATIVE|SURG|ICU|BLOOD/.test(nm);
     const isCrypt = this.mapId === 'catacombs' ||
       /CRYPT|TOMB|CHAPEL|ABBEY|CATHEDRAL|FUNERAL|OSSUARY|SEPULCHER|SHRINE|COFFIN|MORTUARY|RELIQUARY/.test(nm);
-    const isIndustrial = this.mapId === 'industrial' || this.mapId === 'bunker' || this.mapId === 'nmo_subway' || this.mapId === 'nmo_canals' || this.mapId === 'nmo_shelter' ||
-      /GARAGE|WAREHOUSE|VAULT|PUMP|BOILER|TURBINE|TUNNEL|BUNKER|DEPOT|SHED|CONTROL|LOCK|MILL|STATION|SILO|SUBWAY|SEWER|SLUICE|BARGE|GENERATOR/.test(nm);
+    const isIndustrial = this.mapId === 'industrial' || this.mapId === 'bunker' || this.mapId === 'nmo_subway' || this.mapId === 'nmo_canals' || this.mapId === 'nmo_shelter' || this.mapId === 'nmo_prison' || this.mapId === 'nmo_docks' ||
+      /GARAGE|WAREHOUSE|VAULT|PUMP|BOILER|TURBINE|TUNNEL|BUNKER|DEPOT|SHED|CONTROL|LOCK|MILL|STATION|SILO|SUBWAY|SEWER|SLUICE|BARGE|GENERATOR|PRISON|CELLBLOCK|CARGO|HARBOR|DRYDOCK|FREIGHT/.test(nm);
 
     const floorY = 0.17;
     const isSafe = (px, pz, rad = 0.65) => {
@@ -3560,13 +3566,16 @@ export class BlackoutVillage {
     const isCanals = kind === 'canals';
     const isAsylum = kind === 'asylum';
     const isShelter = kind === 'shelter';
+    const isHospital = kind === 'hospital';
+    const isPrison = kind === 'prison';
+    const isDocks = kind === 'docks';
 
     // 1. Flush non-overlapping outer side-wing ground decks out to +/-78 (ZERO overlap / ZERO z-fighting!)
-    const deckMat = isAsylum ? this.mats.hospGround : (isShelter || isSubway) ? this.mats.hospFloor : this.mats.dockAsphalt;
-    const roadMat = (isShelter || isSubway) ? this.mats.hospFloor : this.mats.road;
-    const wallMat = isSubway ? this.mats.subVault : (isCanals || isShelter || isAsylum) ? this.mats.concrete : this.mats.stone;
+    const deckMat = (isAsylum || isHospital) ? this.mats.hospGround : (isShelter || isSubway) ? this.mats.hospFloor : isPrison ? this.mats.concrete : this.mats.dockAsphalt;
+    const roadMat = (isShelter || isSubway || isHospital) ? this.mats.hospFloor : isPrison ? this.mats.dockAsphalt : this.mats.road;
+    const wallMat = isSubway ? this.mats.subVault : (isCanals || isShelter || isAsylum || isHospital || isPrison) ? this.mats.concrete : this.mats.stone;
 
-    const innerEdge = (isCanals || isSubway || isAsylum) ? 52.0 : 70.0;
+    const innerEdge = (isCanals || isSubway || isAsylum || isDocks) ? 52.0 : 70.0;
     const wingW = 78.0 - innerEdge;
     const wingCx = (innerEdge + 78.0) * 0.5;
     for (const sign of [-1, 1]) {
@@ -3595,17 +3604,21 @@ export class BlackoutVillage {
     }
 
     // 2. 10 Sprawling Off-Corridor Side-Wing Buildings (x = +/-58 across Sectors 1..5 -> 32 total enterable buildings!)
-    const wingStyle = isAsylum
+    const wingStyle = (isAsylum || isHospital)
       ? { extMat: this.mats.hospWall, floorMat: this.mats.hospFloor, flatRoof: true, stone: true }
       : isSubway
       ? { extMat: this.mats.subVault, floorMat: this.mats.hospFloor, flatRoof: true, stone: true }
-      : isShelter
-      ? { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true }
-      : isCanals
+      : (isShelter || isPrison)
+      ? { extMat: this.mats.concrete, floorMat: isPrison ? this.mats.concrete : this.mats.hospFloor, flatRoof: true, stone: true }
+      : (isCanals || isDocks)
       ? { extMat: this.mats.containerBlue, floorMat: this.mats.concrete, flatRoof: true, stone: true }
       : { extMat: this.mats.stone, floorMat: this.mats.floor, flatRoof: true, stone: true };
-    const altStyle = isAsylum
+    const altStyle = (isAsylum || isHospital)
       ? { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true }
+      : isPrison
+      ? { extMat: this.mats.stone, floorMat: this.mats.concrete, flatRoof: true, stone: true }
+      : isDocks
+      ? { extMat: this.mats.containerOlive, floorMat: this.mats.concrete, flatRoof: true, stone: true }
       : { extMat: this.mats.plaster, floorMat: this.mats.floor, flatRoof: true, stone: false };
 
     const names = isAsylum
@@ -3613,6 +3626,24 @@ export class BlackoutVillage {
           'WEST PADDED CELLS', 'EAST SHOCK THERAPY', 'WEST HYDROTHERAPY', 'EAST STAFF QUARTERS',
           'WEST AUTOPSY BAY', 'EAST SEDATIVE STORE', 'WEST ISOLATION CELL', 'EAST CREMATORIUM',
           'WEST GUARDHOUSE', 'EAST HELIPAD SHED'
+        ]
+      : isHospital
+      ? [
+          'WEST ER ANNEX', 'EAST AMBULANCE SHED', 'WEST MATERNITY WARD', 'EAST LAB ARCHIVES',
+          'WEST SURGICAL STORE', 'EAST ONCOLOGY WING', 'WEST BIO-CONTAINMENT', 'EAST MORGUE FREEZER',
+          'WEST HELIPAD FUEL', 'EAST MEDEVAC HANGAR'
+        ]
+      : isPrison
+      ? [
+          'WEST CELLBLOCK ANNEX', 'EAST GUARD BARRACKS', 'WEST KITCHEN STORE', 'EAST PRISON GYM',
+          'WEST SWAT LOCKUP', 'EAST WARDEN OFFICE', 'WEST SOLITARY YARD', 'EAST DEATH ROW ANNEX',
+          'WEST SNIPER TOWER', 'EAST CONVOY GARAGE'
+        ]
+      : isDocks
+      ? [
+          'WEST FREIGHT SHED', 'EAST CUSTOMS VAULT', 'WEST REEFER DEPOT', 'EAST CRANE WORKSHOP',
+          'WEST SHIPYARD BAY', 'EAST CARGO TERMINAL', 'WEST SMUGGLER DOCK', 'EAST HARBOR ARMORY',
+          'WEST FERRY HANGAR', 'EAST COAST GUARD PIER'
         ]
       : isSubway
       ? [
@@ -3748,6 +3779,242 @@ export class BlackoutVillage {
     this._addSandbagWall(-4.2, -106.5, 4, false);
     this._addSandbagWall( 4.2, -106.5, 4, false);
     this._buildNmoSideWings('asylum');
+  }
+
+  // =========================================================================
+  // NEW BIG NMRiH MAP #6: NMO: ST. JUDE QUARANTINE (Hospital Outbreak Escape!)
+  // =========================================================================
+  _buildNmoHospitalMap() {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 290), this.mats.hospGround);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.root.add(ground);
+    this.shootables.push(ground);
+
+    const addLane = (w, d, x, z, y) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.mats.hospFloor);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+    addLane(9.2, 242, 0, 0, 0.016);
+    for (const cz of [96, 51, 2, -49, -95]) addLane(78, 4.6, 0, cz, 0.024);
+
+    // Overhead hospital skybridge arches + sterile cyan/crimson emergency lights
+    for (let rz = -108; rz <= 108; rz += 18) {
+      this._addBox(20.6, 0.55, 1.1, 0, 5.0, rz, this.mats.hospWall, false, true, false);
+      const col = (Math.abs(rz) % 36 === 0) ? 0x38d8ff : 0xff2218;
+      this._addVirtualLight(col, 2.8, 16, 1.8, 0, 4.4, rz);
+    }
+
+    const hW = { extMat: this.mats.hospWall, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const hC = { extMat: this.mats.concrete, floorMat: this.mats.hospFloor, flatRoof: true, stone: true };
+    const hP = { extMat: this.mats.plaster,  floorMat: this.mats.hospFloor, flatRoof: true, stone: false };
+
+    this._buildHouse({ ...hW, id: 's1_w1', name: 'ER TRIAGE DESK',          x: -15.2, z: 105, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'clinic', graffiti: ['KEYCARD', 'ER BAY'] });
+    this._buildHouse({ ...hC, id: 's1_e1', name: 'AMBULANCE BAY GARAGE',    x:  15.2, z: 105, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'red' });
+    this._buildHouse({ ...hP, id: 's1_w2', name: 'WAITING ROOM & ADMIT',    x: -15.2, z:  86, w: 10.6, d: 9.0, h: 4.1, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...hW, id: 's1_e2', name: 'TRAUMA PREP ROOM',        x:  15.2, z:  86, w: 10.6, d: 9.0, h: 4.1, doorSide: 'W', lightType: 'none' });
+
+    this._buildHouse({ ...hW, id: 's2_w1', name: 'INTENSIVE CARE UNIT A',   x: -15.4, z:  62, w: 10.8, d: 9.0, h: 4.3, doorSide: 'E', lightType: 'clinic', graffiti: ['3 BATTERIES', 'ICU'] });
+    this._buildHouse({ ...hC, id: 's2_e1', name: 'MAIN PHARMACY VAULT',     x:  15.4, z:  62, w: 10.6, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...hP, id: 's2_w2', name: 'BLOOD BANK STORAGE',      x: -15.4, z:  40, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...hW, id: 's2_e2', name: 'BACKUP GENERATOR ROOM',   x:  15.4, z:  40, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+
+    this._buildHouse({ ...hC, id: 's3_w1', name: 'OPERATING THEATER 1',     x: -15.4, z:  14, w: 11.0, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'clinic', graffiti: ['JAWS', 'SURGERY'] });
+    this._buildHouse({ ...hW, id: 's3_e1', name: 'STERILE SCRUB SUITE',     x:  15.4, z:  14, w: 10.6, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...hP, id: 's3_w2', name: 'RADIOLOGY & MRI BAY',     x: -15.4, z:  -9, w: 10.6, d: 9.0, h: 4.3, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...hW, id: 's3_e2', name: 'QUARANTINE LAB ANNEX',    x:  15.4, z:  -9, w: 10.6, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'red' });
+
+    this._buildHouse({ ...hW, id: 's4_w1', name: 'BIOHAZARD WING B4',       x: -15.4, z: -33, w: 10.8, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...hC, id: 's4_e1', name: 'VIROLOGY RESEARCH LAB',   x:  15.4, z: -33, w: 10.6, d: 9.0, h: 4.4, doorSide: 'W', lightType: 'clinic' });
+    this._buildHouse({ ...hP, id: 's4_w2', name: 'PATHOLOGY MORGUE BAY',    x: -15.4, z: -49, w: 11.0, d: 9.0, h: 4.3, doorSide: 'E', lightType: 'warm', graffiti: ['THERMITE #1', 'MORGUE'] });
+    this._buildHouse({ ...hW, id: 's4_e2', name: 'DECONTAMINATION HALL',    x:  15.4, z: -49, w: 10.6, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...hC, id: 's4_w3', name: 'HAZMAT SUPPLY LOCKER',    x: -15.4, z: -64, w: 10.6, d: 9.0, h: 4.3, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...hW, id: 's4_e3', name: 'ROOFTOP ACCESS ROOM',     x:  15.4, z: -64, w: 10.8, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'warm', graffiti: ['THERMITE #2', 'ROOF'] });
+
+    this._buildHouse({ ...hW, id: 's5_w1', name: 'MEDEVAC FLIGHT OFFICE',   x: -16.0, z: -86, w: 10.8, d: 9.4, h: 4.3, doorSide: 'E', lightType: 'clinic' });
+    this._buildHouse({ ...hC, id: 's5_e1', name: 'EVACUATION TRIAGE WARD',  x:  16.0, z: -86, w: 10.8, d: 9.4, h: 4.3, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...hP, id: 's5_w2', name: 'HELIPAD CONTROL BOOTH',   x: -16.0, z: -104, w: 10.6, d: 9.2, h: 4.3, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...hW, id: 's5_e2', name: 'EMERGENCY SUPPLY DEPOT',  x:  16.0, z: -104, w: 10.6, d: 9.2, h: 4.3, doorSide: 'W', lightType: 'none' });
+
+    this._addNmoSectorDivider( 74, 'nmo_gate_1', 'EMERGENCY LOCKDOWN DOOR A', 'slide_side', 'blast', true);
+    this._addNmoSectorDivider( 26, 'nmo_gate_2', 'SURGICAL BLAST SHUTTER B', 'slide_up', 'shutter', false);
+    this._addNmoSectorDivider(-22, 'nmo_gate_3', 'BIOHAZARD CONTAINMENT GATE C', 'swing', 'chain', true);
+    this._addNmoSectorDivider(-74, 'nmo_gate_4', 'COLLAPSED HELIPAD BARRICADE', 'breach', 'barricade', true);
+
+    this._buildNmoSharedGenAndExtract('POWER HOSPITAL BACKUP GEN', 'FIRE MEDEVAC FLARE (70s)', true);
+
+    this._addWreckedVehicle(-3.1, 96.0, true, 'ambulance');
+    this._addWreckedVehicle( 3.1, 52.0, true, 'ambulance');
+    this._addWreckedVehicle(-3.1, -14.0, true, 'police');
+    this._addWreckedVehicle( 3.1, -56.0, true, 'ambulance');
+    this._addHospitalGurney(2.8, 108.0, 0.35);
+    this._addHospitalGurney(-2.8, 34.0, -0.4);
+    this._addHospitalGurney(2.6, -40.0, 0.25);
+    this._addSandbagWall(-4.2, -96.0, 4, false);
+    this._addSandbagWall( 4.2, -96.0, 4, false);
+    this._buildNmoSideWings('hospital');
+  }
+
+  // =========================================================================
+  // NEW BIG NMRiH MAP #7: NMO: BLACKGATE PRISON (Maximum-Security Riot Escape!)
+  // =========================================================================
+  _buildNmoPrisonMap() {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 290), this.mats.concrete);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    this.root.add(ground);
+    this.shootables.push(ground);
+
+    const addYard = (w, d, x, z, y) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), this.mats.dockAsphalt);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      this.root.add(m);
+    };
+    addYard(9.6, 242, 0, 0, 0.016);
+    for (const cz of [96, 51, 2, -49, -95]) addYard(78, 4.8, 0, cz, 0.024);
+
+    // Prison concrete guard catwalk beams + harsh amber/crimson riot lights
+    for (let rz = -104; rz <= 104; rz += 26) {
+      this._addBox(21.4, 0.75, 1.3, 0, 5.4, rz, this.mats.concrete, false, true, false);
+      this._addVirtualLight((rz % 52 === 0) ? 0xff7b28 : 0xff2218, 3.0, 18, 1.8, 0, 4.7, rz);
+    }
+
+    const pC = { extMat: this.mats.concrete, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const pS = { extMat: this.mats.stone,    floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const pM = { extMat: this.mats.subVault, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+
+    this._buildHouse({ ...pC, id: 's1_w1', name: 'PRISON INTAKE & BOOKING', x: -15.4, z: 105, w: 10.6, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'warm', graffiti: ['KEYS', 'GUARD DESK'] });
+    this._buildHouse({ ...pS, id: 's1_e1', name: 'VISITOR CHECKPOINT',      x:  15.4, z: 105, w: 10.6, d: 9.0, h: 4.4, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...pM, id: 's1_w2', name: 'GUARD LOCKER ROOM',       x: -15.4, z:  86, w: 10.6, d: 9.0, h: 4.3, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...pC, id: 's1_e2', name: 'HOLDING CELLS SOUTH',     x:  15.4, z:  86, w: 10.6, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'none' });
+
+    this._buildHouse({ ...pS, id: 's2_w1', name: 'CELLBLOCK A — TIER 1',    x: -15.6, z:  62, w: 11.0, d: 9.0, h: 4.6, doorSide: 'E', lightType: 'red', graffiti: ['3 CORES', 'POWER'] });
+    this._buildHouse({ ...pC, id: 's2_e1', name: 'MAIN PRISON CAFETERIA',   x:  15.6, z:  62, w: 10.8, d: 9.0, h: 4.6, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...pM, id: 's2_w2', name: 'PRISON LAUNDRY HALL',     x: -15.6, z:  40, w: 10.8, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...pS, id: 's2_e2', name: 'SECURITY SUBSTATION',     x:  15.6, z:  40, w: 10.8, d: 9.0, h: 4.4, doorSide: 'W', lightType: 'clinic' });
+
+    this._buildHouse({ ...pM, id: 's3_w1', name: 'RIOT ARMORY & VAULT',     x: -15.6, z:  14, w: 11.0, d: 9.0, h: 4.5, doorSide: 'E', lightType: 'clinic', graffiti: ['CUTTERS', 'ARMORY'] });
+    this._buildHouse({ ...pC, id: 's3_e1', name: 'PRISON INFIRMARY WING',   x:  15.6, z:  14, w: 10.8, d: 9.0, h: 4.4, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...pS, id: 's3_w2', name: 'CELLBLOCK B — WEST',      x: -15.6, z:  -9, w: 10.8, d: 9.0, h: 4.5, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...pC, id: 's3_e2', name: 'PRISON CHAPEL',           x:  15.6, z:  -9, w: 10.8, d: 9.0, h: 4.5, doorSide: 'W', lightType: 'warm' });
+
+    this._buildHouse({ ...pS, id: 's4_w1', name: 'DEATH ROW CELLBLOCK C',   x: -15.6, z: -33, w: 11.0, d: 9.0, h: 4.6, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...pM, id: 's4_e1', name: 'EXECUTION WITNESS HALL',  x:  15.6, z: -33, w: 10.8, d: 9.0, h: 4.5, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...pC, id: 's4_w2', name: 'MAINTENANCE WORKSHOP',    x: -15.6, z: -49, w: 11.0, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'warm', graffiti: ['TANK #1', 'WELD'] });
+    this._buildHouse({ ...pS, id: 's4_e2', name: 'SOLITARY CONFINEMENT',    x:  15.6, z: -49, w: 10.8, d: 9.0, h: 4.4, doorSide: 'W', lightType: 'red' });
+    this._buildHouse({ ...pM, id: 's4_w3', name: 'BOILER & PIPE GALLERY',   x: -15.6, z: -64, w: 10.8, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...pC, id: 's4_e3', name: 'YARD GATE CONTROL',       x:  15.6, z: -64, w: 10.8, d: 9.0, h: 4.4, doorSide: 'W', lightType: 'warm', graffiti: ['TANK #2', 'GATE'] });
+
+    this._buildHouse({ ...pC, id: 's5_w1', name: 'NORTH WATCHTOWER BASE',   x: -16.2, z: -86, w: 10.8, d: 9.4, h: 4.6, doorSide: 'E', lightType: 'clinic' });
+    this._buildHouse({ ...pS, id: 's5_e1', name: 'CONVOY GARAGE BAY',       x:  16.2, z: -86, w: 10.8, d: 9.4, h: 4.6, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...pM, id: 's5_w2', name: 'SWAT BARRICADE POST',     x: -16.2, z: -104, w: 10.6, d: 9.2, h: 4.5, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...pC, id: 's5_e2', name: 'MAIN SALLY PORT OFFICE',  x:  16.2, z: -104, w: 10.6, d: 9.2, h: 4.5, doorSide: 'W', lightType: 'none' });
+
+    this._addNmoSectorDivider( 74, 'nmo_gate_1', 'CELLBLOCK A IRON GATE', 'swing', 'chain', true);
+    this._addNmoSectorDivider( 26, 'nmo_gate_2', 'YARD SECURITY SHUTTER B', 'slide_up', 'shutter', false);
+    this._addNmoSectorDivider(-22, 'nmo_gate_3', 'DEATH ROW LOCKDOWN GATE C', 'swing', 'chain', true);
+    this._addNmoSectorDivider(-74, 'nmo_gate_4', 'PERIMETER RAZOR-WIRE GATE', 'slide_side', 'blast', true);
+
+    this._buildNmoSharedGenAndExtract('POWER PRISON SECURITY GRID', 'SOUND CONVOY SIREN (75s)', true);
+
+    this._addWreckedVehicle(-3.2, 95.0, true, 'police');
+    this._addWreckedVehicle( 3.2, 50.0, true, 'van');
+    this._addWreckedVehicle(-3.2, -16.0, true, 'police');
+    this._addWreckedVehicle( 3.2, -55.0, true, 'van');
+    this._addWreckedVehicle(-9.5, -114.0, false, 'police');
+    this._addJerseyBarrier(2.6, 109.0, 2.4, false);
+    this._addJerseyBarrier(-2.6, 33.0, 2.4, false);
+    this._addJerseyBarrier(2.6, -40.0, 2.4, false);
+    this._addSandbagWall(-4.2, -96.0, 4, false);
+    this._addSandbagWall( 4.2, -96.0, 4, false);
+    this._buildNmoSideWings('prison');
+  }
+
+  // =========================================================================
+  // NEW BIG NMRiH MAP #8: NMO: DEADWATER HARBOR (Foggy Shipping Port Escape!)
+  // =========================================================================
+  _buildNmoDocksMap() {
+    const rampZs = [96, 51, 2, -49, -86];
+    this._buildSunkenCorridorWithStairs({
+      pitHalfW: 5.2,
+      stairInnerX: 2.8,
+      stairOuterX: 7.8,
+      floorY: -2.2,
+      rampZs,
+      deckMat: this.mats.dockAsphalt,
+      floorMat: this.mats.concrete,
+      plazaMat: this.mats.dockAsphalt,
+      hasWater: true,
+      wallTopY: 0.22,
+      labelPit: 'DEADWATER SHIPPING SLIPWAY — LOW TIDE',
+      labelSouth: 'SOUTH PIER RAMP',
+      labelNorth: 'FERRY TERMINAL RAMP',
+      labelWest: 'WEST DOCK STAIRS',
+      labelEast: 'EAST DOCK STAIRS'
+    });
+
+    // Towering Harbor Gantry Crane Pylons + Amber Fog Beacons
+    for (let rz = -96; rz <= 96; rz += 32) {
+      this._addBox(1.1, 7.2, 1.1, -9.2, 3.6, rz, this.mats.containerRed, true, true, false);
+      this._addBox(1.1, 7.2, 1.1,  9.2, 3.6, rz, this.mats.containerRed, true, true, false);
+      this._addBox(19.6, 0.75, 1.1, 0, 7.0, rz, this.mats.containerOchre, false, true, false);
+      this._addVirtualLight(0xffa438, 3.2, 20, 1.8, 0, 6.2, rz);
+    }
+
+    const dR = { extMat: this.mats.containerRed,   floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const dB = { extMat: this.mats.containerBlue,  floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const dO = { extMat: this.mats.containerOlive, floorMat: this.mats.concrete, flatRoof: true, stone: true };
+    const dC = { extMat: this.mats.concrete,       floorMat: this.mats.concrete, flatRoof: true, stone: true };
+
+    this._buildHouse({ ...dC, id: 's1_w1', name: 'PORT CUSTOMS GATEHOUSE',  x: -15.8, z: 105, w: 10.6, d: 9.0, h: 4.3, doorSide: 'E', lightType: 'warm', graffiti: ['WRENCH', 'CUSTOMS'] });
+    this._buildHouse({ ...dB, id: 's1_e1', name: 'SHIPPING MANIFEST SHED',  x:  15.8, z: 105, w: 10.6, d: 9.0, h: 4.3, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...dR, id: 's1_w2', name: 'HARBOR PATROL BOOTH',     x: -15.8, z:  86, w: 10.6, d: 9.0, h: 4.2, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...dO, id: 's1_e2', name: 'CONTAINER OFFICE SOUTH',  x:  15.8, z:  86, w: 10.6, d: 9.0, h: 4.2, doorSide: 'W', lightType: 'none' });
+
+    this._buildHouse({ ...dR, id: 's2_w1', name: 'FREIGHT WAREHOUSE 4A',    x: -16.0, z:  62, w: 11.0, d: 9.0, h: 4.6, doorSide: 'E', lightType: 'warm', graffiti: ['3 DIESEL', 'CRANE'] });
+    this._buildHouse({ ...dB, id: 's2_e1', name: 'COLD FISH PACKING BAY',   x:  16.0, z:  62, w: 10.8, d: 9.0, h: 4.6, doorSide: 'W', lightType: 'clinic' });
+    this._buildHouse({ ...dO, id: 's2_w2', name: 'MARINE FUEL DEPOT',       x: -16.0, z:  40, w: 10.8, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...dC, id: 's2_e2', name: 'CRANE POWER SUBSTATION',  x:  16.0, z:  40, w: 10.8, d: 9.0, h: 4.4, doorSide: 'W', lightType: 'none' });
+
+    this._buildHouse({ ...dC, id: 's3_w1', name: 'DRYDOCK REPAIR WORKSHOP', x: -16.0, z:  14, w: 11.0, d: 9.0, h: 4.6, doorSide: 'E', lightType: 'clinic', graffiti: ['CUTTER', 'DRYDOCK'] });
+    this._buildHouse({ ...dR, id: 's3_e1', name: 'CARGO CRANE CONTROL',     x:  16.0, z:  14, w: 10.8, d: 9.0, h: 4.5, doorSide: 'W', lightType: 'none' });
+    this._buildHouse({ ...dB, id: 's3_w2', name: 'SHIPYARD WELDING HALL',   x: -16.0, z:  -9, w: 10.8, d: 9.0, h: 4.5, doorSide: 'E', lightType: 'warm' });
+    this._buildHouse({ ...dO, id: 's3_e2', name: 'TUGBOAT CREW BARRACKS',   x:  16.0, z:  -9, w: 10.8, d: 9.0, h: 4.4, doorSide: 'W', lightType: 'none' });
+
+    this._buildHouse({ ...dR, id: 's4_w1', name: 'SMUGGLER STORAGE BAY',    x: -16.0, z: -33, w: 11.0, d: 9.0, h: 4.6, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...dC, id: 's4_e1', name: 'HARBORMASTER TOWER',      x:  16.0, z: -33, w: 10.8, d: 9.0, h: 4.6, doorSide: 'W', lightType: 'clinic' });
+    this._buildHouse({ ...dB, id: 's4_w2', name: 'ORDNANCE CARGO VAULT',    x: -16.0, z: -49, w: 11.0, d: 9.0, h: 4.5, doorSide: 'E', lightType: 'warm', graffiti: ['C4 #1', 'VAULT'] });
+    this._buildHouse({ ...dO, id: 's4_e2', name: 'FOGHORN ENGINE HOUSE',    x:  16.0, z: -49, w: 10.8, d: 9.0, h: 4.5, doorSide: 'W', lightType: 'red' });
+    this._buildHouse({ ...dC, id: 's4_w3', name: 'QUARANTINE PORT SHED',    x: -16.0, z: -64, w: 10.8, d: 9.0, h: 4.4, doorSide: 'E', lightType: 'none' });
+    this._buildHouse({ ...dR, id: 's4_e3', name: 'COAST GUARD ARMORY',      x:  16.0, z: -64, w: 10.8, d: 9.0, h: 4.4, doorSide: 'W', lightType: 'warm', graffiti: ['C4 #2', 'PIER'] });
+
+    this._buildHouse({ ...dC, id: 's5_w1', name: 'FERRY TICKET TERMINAL',   x: -16.2, z: -86, w: 10.8, d: 9.4, h: 4.5, doorSide: 'E', lightType: 'clinic' });
+    this._buildHouse({ ...dB, id: 's5_e1', name: 'EVAC PIER BOARDING BAY',  x:  16.2, z: -86, w: 10.8, d: 9.4, h: 4.5, doorSide: 'W', lightType: 'warm' });
+    this._buildHouse({ ...dO, id: 's5_w2', name: 'LIGHTHOUSE PUMP SHED',    x: -16.2, z: -104, w: 10.6, d: 9.2, h: 4.4, doorSide: 'E', lightType: 'red' });
+    this._buildHouse({ ...dR, id: 's5_e2', name: 'HARBOR RESCUE CACHE',     x:  16.2, z: -104, w: 10.6, d: 9.2, h: 4.4, doorSide: 'W', lightType: 'none' });
+
+    this._addNmoSectorDivider( 74, 'nmo_gate_1', 'CONTAINER YARD GATE #1', 'swing', 'chain', true, -2.3);
+    this._addNmoSectorDivider( 26, 'nmo_gate_2', 'DRYDOCK BLAST DOOR #2', 'slide_up', 'shutter', false, -2.3);
+    this._addNmoSectorDivider(-22, 'nmo_gate_3', 'PIER SECURITY GATE #3', 'swing', 'chain', true, -2.3);
+    this._addNmoSectorDivider(-74, 'nmo_gate_4', 'JACKKNIFED CONTAINER BARRICADE', 'breach', 'barricade', true, -2.3);
+
+    this._buildNmoSharedGenAndExtract('FUEL CRANE POWER GENERATOR', 'SOUND RESCUE FERRY HORN (75s)', false);
+
+    // Stacked shipping containers & dockside wrecks cleanly clear of ramps and doorways
+    this._addShippingContainer(-28.0,  82.0, true, 'containerRed', false);
+    this._addShippingContainer( 28.0,  38.0, true, 'containerBlue', true);
+    this._addShippingContainer(-28.0, -14.0, true, 'containerOlive', false);
+    this._addShippingContainer( 28.0, -58.0, true, 'containerOchre', true);
+    this._addWreckedVehicle(-9.0, -114.0, false, 'van');
+    this._addWreckedVehicle( 9.0, -114.0, false, 'police');
+    this._addSandbagWall(-4.2, -106.0, 4, false);
+    this._addSandbagWall( 4.2, -106.0, 4, false);
+    this._buildNmoSideWings('docks');
   }
 
   // =========================================================================
@@ -3913,6 +4180,9 @@ export class BlackoutVillage {
     const isCanals = this.mapId === 'nmo_canals';
     const isSubway = this.mapId === 'nmo_subway';
     const isAsylum = this.mapId === 'nmo_asylum';
+    const isHospital = this.mapId === 'nmo_hospital';
+    const isPrison = this.mapId === 'nmo_prison';
+    const isDocks = this.mapId === 'nmo_docks';
 
     const addPk = (id, kind, houseId, offset, extra = {}) => {
       const h = byId[houseId];
@@ -3931,25 +4201,25 @@ export class BlackoutVillage {
     };
 
     // === CHAINED 7-STAGE NMRiH OBJECTIVE TOOLS & PARTS (Sectors 1 -> 2 -> 3 -> 4 -> 5) ===
-    const t1Label = isShelter ? 'SECURITY OVERRIDE KEYCARD' : isCanals ? 'SLUICE VALVE WRENCH' : isSubway ? 'METRO MASTER KEYCARD' : isAsylum ? 'WARDEN MASTER KEYRING' : 'HEAVY BOLT CUTTERS';
-    const pLabel  = isShelter ? 'REACTOR FUSE PACK' : isCanals ? 'PUMP BATTERY PACK' : isSubway ? 'THIRD-RAIL POWER CELL' : isAsylum ? 'ASYLUM FUSE CARTRIDGE' : 'GASOLINE CAN';
-    const t2Label = isShelter ? 'SUB-LEVEL OVERRIDE MODULE' : isCanals ? 'HEAVY BOLT BREAKERS' : isSubway ? 'HYDRAULIC TUNNEL CUTTER' : isAsylum ? 'SURGICAL BOLT SHEARS' : 'HYDRAULIC BREACH JAWS';
-    const bLabel  = (isShelter || isSubway) ? 'ACETYLENE WELDING TANK' : isCanals ? 'C4 DAM CHARGE' : isAsylum ? 'BREACHING CHARGE PACK' : 'C4 DETONATOR CORE';
+    const t1Label = isShelter ? 'SECURITY OVERRIDE KEYCARD' : isCanals ? 'SLUICE VALVE WRENCH' : isSubway ? 'METRO MASTER KEYCARD' : isAsylum ? 'WARDEN MASTER KEYRING' : isHospital ? 'ER MASTER KEYCARD' : isPrison ? 'CELLBLOCK MASTER KEYS' : isDocks ? 'HARBOR GATE WRENCH' : 'HEAVY BOLT CUTTERS';
+    const pLabel  = isShelter ? 'REACTOR FUSE PACK' : isCanals ? 'PUMP BATTERY PACK' : isSubway ? 'THIRD-RAIL POWER CELL' : isAsylum ? 'ASYLUM FUSE CARTRIDGE' : isHospital ? 'BACKUP BATTERY MODULE' : isPrison ? 'SUBSTATION BREAKER CORE' : isDocks ? 'MARINE DIESEL CAN' : 'GASOLINE CAN';
+    const t2Label = isShelter ? 'SUB-LEVEL OVERRIDE MODULE' : isCanals ? 'HEAVY BOLT BREAKERS' : isSubway ? 'HYDRAULIC TUNNEL CUTTER' : isAsylum ? 'SURGICAL BOLT SHEARS' : isHospital ? 'HYDRAULIC JAWS OF LIFE' : isPrison ? 'HEAVY PRISON BOLT CUTTERS' : isDocks ? 'HYDRAULIC CARGO CUTTER' : 'HYDRAULIC BREACH JAWS';
+    const bLabel  = (isShelter || isSubway || isPrison) ? 'ACETYLENE CUTTING TANK' : isCanals ? 'C4 DAM CHARGE' : isAsylum ? 'BREACHING CHARGE PACK' : isHospital ? 'THERMITE BREACH CHARGE' : isDocks ? 'C4 DEMOLITION PACK' : 'C4 DETONATOR CORE';
 
     addPk('nmo_tool_1', 'nmo_tool_1', 's1_w1', [1.8, 0.36, 1.8], {
-      visual: (isShelter || isSubway || isAsylum) ? 'dogtag' : 'nmo_cutters',
+      visual: (isShelter || isSubway || isAsylum || isHospital || isPrison) ? 'dogtag' : 'nmo_cutters',
       label: t1Label
     });
     addPk('nmo_part_1', 'nmo_part', 's2_w1', [1.8, 0.36, -1.8], {
-      visual: (isShelter || isSubway || isCanals || isAsylum) ? 'fuse' : 'nmo_fuel',
+      visual: (isShelter || isSubway || isCanals || isAsylum || isHospital || isPrison) ? 'fuse' : 'nmo_fuel',
       label: `${pLabel} #1`
     });
     addPk('nmo_part_2', 'nmo_part', 's2_e1', [-1.8, 0.36, 1.8], {
-      visual: (isShelter || isSubway || isCanals || isAsylum) ? 'fuse' : 'nmo_fuel',
+      visual: (isShelter || isSubway || isCanals || isAsylum || isHospital || isPrison) ? 'fuse' : 'nmo_fuel',
       label: `${pLabel} #2`
     });
     addPk('nmo_part_3', 'nmo_part', 's2_w2', [1.8, 0.36, 1.8], {
-      visual: (isShelter || isSubway || isCanals || isAsylum) ? 'fuse' : 'nmo_fuel',
+      visual: (isShelter || isSubway || isCanals || isAsylum || isHospital || isPrison) ? 'fuse' : 'nmo_fuel',
       label: `${pLabel} #3`
     });
     addPk('nmo_tool_2', 'nmo_tool_2', 's3_w1', [1.8, 0.36, 1.8], {
@@ -3957,11 +4227,11 @@ export class BlackoutVillage {
       label: t2Label
     });
     addPk('nmo_breach_1', 'nmo_breach', 's4_w2', [1.8, 0.36, 1.8], {
-      visual: (isShelter || isSubway) ? 'nmo_welder' : 'blackbox',
+      visual: (isShelter || isSubway || isPrison) ? 'nmo_welder' : 'blackbox',
       label: `${bLabel} #1`
     });
     addPk('nmo_breach_2', 'nmo_breach', 's4_e3', [-1.8, 0.36, -1.8], {
-      visual: (isShelter || isSubway) ? 'nmo_welder' : 'blackbox',
+      visual: (isShelter || isSubway || isPrison) ? 'nmo_welder' : 'blackbox',
       label: `${bLabel} #2`
     });
 

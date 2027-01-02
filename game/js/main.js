@@ -4332,59 +4332,79 @@ class BlackoutGame {
 
     if (this.net.isHost) {
       if (isNmo) {
-        // Progressive 5-Sector NMRiH Marathon Zombies (v3.8.0: 32 zombies across all 9 archetypes!)
-        const nmoSpawns = [
-          // Sector 1 (z: +78..+108)
-          ['stalker', -14.5, 105], ['stalker', 14.5, 105], ['twitcher', -3.0, 92],
-          ['crawler', 4.0, 84],    ['hazmat', -14.5, 86],  ['screamer', 14.5, 86],
-          ['bloater', 0, 82],
+        // Crowded NMRiH 5-Sector Horde (~60 zombies: dense shambler mobs + sudden runners in every sector!)
+        const nmoCrowds = [
+          // Sector 1 (z: +78..+108) — immediate crowded street/hallway threat!
+          [  0.0,  96.0, 6, 4.4, 0.28],
+          [-15.0, 102.0, 4, 3.6, 0.22],
+          [ 15.0,  86.0, 5, 3.8, 0.25],
           // Sector 2 (behind Gate 1, z: +30..+70)
-          ['stalker', -15.0, 62],  ['twitcher', 15.0, 62], ['bloater', 0, 52],
-          ['screamer', -15.0, 40], ['hazmat', 15.0, 40],   ['phantom', 2.0, 36],
+          [  0.0,  60.0, 7, 4.8, 0.28],
+          [-15.0,  46.0, 4, 3.6, 0.25],
+          [ 15.0,  38.0, 4, 3.6, 0.25],
           // Sector 3 (behind Gate 2, z: -18..+22)
-          ['twitcher', -15.0, 14], ['screamer', 15.0, 14], ['crawler', -2.5, 2],
-          ['bloater', -15.0, -9],  ['phantom', 15.0, -9],  ['butcher', 0, -12],
+          [  0.0,  10.0, 7, 4.8, 0.30],
+          [-15.0,  -6.0, 4, 3.8, 0.25],
+          [ 15.0,  -8.0, 4, 3.8, 0.30],
           // Sector 4 Deep Blackout (behind Gate 3, z: -70..-26)
-          ['hazmat', -15.0, -33],  ['twitcher', 15.0, -33], ['screamer', -15.0, -49],
-          ['bloater', 15.0, -49],  ['phantom', -15.0, -64], ['butcher', 15.0, -64],
-          ['stalker', 0, -56],
+          [  0.0, -38.0, 6, 4.8, 0.30],
+          [-15.0, -56.0, 4, 3.8, 0.28],
+          [ 15.0, -60.0, 4, 3.8, 0.28],
           // Sector 5 Extraction Plaza (behind Gate 4, z: -116..-78)
-          ['hazmat', -16.0, -86],  ['screamer', 16.0, -86], ['phantom', 0, -98],
-          ['bloater', -12.0, -104], ['twitcher', 12.0, -104], ['stalker', 0, -90]
+          [  0.0, -92.0, 6, 5.2, 0.32]
         ];
-        for (const [ty, ex, ez] of nmoSpawns) this._spawnEnemy(ty, ex, ez);
+        for (const [cx, cz, cnt, spr, rc] of nmoCrowds) {
+          this._spawnZombieCrowd(cx, cz, cnt, spr, rc);
+        }
+        // Signature heavy anchors in deep sectors
+        this._spawnEnemy('butcher', 0, -14, false);
+        this._spawnEnemy('butcher', -12, -62, false);
+        this._spawnEnemy('bloater', 12, -96, false);
       } else if (this.mission.id === 'twin_wardens') {
-        // 6 Heavy Bosses (4 Wardens + 2 Butchers) stalking inner, outer & forest outposts across 348m!
-        this._spawnEnemy('warden', -26, -4);
-        this._spawnEnemy('warden', 25, -24);
-        this._spawnEnemy('butcher', 42, -52);
-        this._spawnEnemy('warden', -92, -60);
-        this._spawnEnemy('butcher', 92, 60);
-        this._spawnEnemy('warden', 0, -152);
-        this._spawnEnemy('twitcher', -10, -12);
-        this._spawnEnemy('screamer', 11, -12);
-        this._spawnEnemy('bloater', 10, 9);
-        this._spawnEnemy('hazmat', -10, 9);
-        this._spawnEnemy('phantom', 0, -24);
-        this._spawnEnemy('screamer', -64, -18);
-        this._spawnEnemy('bloater', 64, 18);
-        this._spawnEnemy('phantom', -152, 14);
-        this._spawnEnemy('hazmat', 152, -14);
-      } else {
-        // 36 smart, varied zombies lurking across inner, mid, outer, far-outer & 348m forest outposts!
-        const initSpawns = [
-          ['stalker', -10.5, -13],  ['twitcher', -10.8, 9.5],  ['crawler', 7.5, -9.5],   ['screamer', 11.2, -12],
-          ['bloater', 15.5, 25.5],  ['phantom', 0, -24],       ['crawler', -18, -5],     ['hazmat', 10.6, 9.2],
-          ['twitcher', -14.5, 25],  ['screamer', -27, -4],     ['stalker', 25, -24],     ['bloater', -31, 13.5],
-          ['twitcher', -40, -24],   ['crawler', 31, -9.5],     ['phantom', 40, 16.5],    ['hazmat', -14, -44],
-          ['butcher', -66, -24],    ['stalker', 66, -22],      ['screamer', 22, -66],    ['bloater', -22, 66],
-          ['hazmat', -94, -54],     ['phantom', 94, -54],      ['screamer', 94, 54],     ['crawler', -94, 54],
-          ['bloater', 0, -96],      ['twitcher', 0, 96],       ['butcher', 96, 0],       ['phantom', -96, 0],
-          // Outer Forest & Highway Outposts (±150..±162m)
-          ['stalker', -152, -40],   ['bloater', 152, -40],     ['phantom', -152, 42],    ['hazmat', 152, 42],
-          ['butcher', -46, -152],   ['screamer', 46, -152],    ['twitcher', -46, 152],   ['bloater', 46, 152]
+        // 6 Heavy Bosses + crowded shambler/runner mobs across 348m!
+        this._spawnEnemy('warden', -26, -4, false);
+        this._spawnEnemy('warden', 25, -24, false);
+        this._spawnEnemy('butcher', 42, -52, false);
+        this._spawnEnemy('warden', -92, -60, false);
+        this._spawnEnemy('butcher', 92, 60, false);
+        this._spawnEnemy('warden', 0, -152, false);
+        const bossCrowds = [
+          [  0, -16, 7, 5.2, 0.28],
+          [-22,  10, 6, 4.8, 0.25],
+          [ 24,  12, 6, 4.8, 0.25],
+          [-56, -24, 6, 5.4, 0.28],
+          [ 56,  24, 6, 5.4, 0.28],
+          [  0, -66, 6, 5.6, 0.30],
+          [-96,  42, 6, 5.8, 0.26],
+          [ 96, -42, 6, 5.8, 0.26],
+          [  0, 118, 5, 5.5, 0.28]
         ];
-        for (const [ty, ex, ez] of initSpawns) this._spawnEnemy(ty, ex, ez);
+        for (const [cx, cz, cnt, spr, rc] of bossCrowds) {
+          this._spawnZombieCrowd(cx, cz, cnt, spr, rc);
+        }
+      } else {
+        // Crowded NMRiH Street Mobs (~60 zombies: mostly slow shamblers + terrifying sudden runners!)
+        const sandboxCrowds = [
+          // Inner Town Crossroads & Alleys
+          [-11.0, -14.0, 6, 4.4, 0.26],
+          [ 12.0, -13.0, 6, 4.4, 0.28],
+          [  0.0, -26.0, 7, 4.8, 0.28],
+          [-16.0,  18.0, 5, 4.2, 0.24],
+          [ 16.0,  18.0, 5, 4.2, 0.26],
+          // Mid-Ring Streets & Plazas
+          [-34.0, -12.0, 6, 5.0, 0.26],
+          [ 34.0,  12.0, 6, 5.0, 0.28],
+          [  0.0, -56.0, 6, 5.2, 0.28],
+          // Outer Avenues & Forest Outposts
+          [-68.0, -26.0, 4, 5.0, 0.25],
+          [ 68.0,  26.0, 4, 5.0, 0.25],
+          [  0.0,  84.0, 4, 5.2, 0.28],
+          [-126.0, -34.0, 3, 5.0, 0.25],
+          [ 126.0,  34.0, 3, 5.0, 0.25]
+        ];
+        for (const [cx, cz, cnt, spr, rc] of sandboxCrowds) {
+          this._spawnZombieCrowd(cx, cz, cnt, spr, rc);
+        }
       }
       if (!fromHost && this.net.isOnline) {
         this.net.send({
@@ -4445,7 +4465,54 @@ class BlackoutGame {
     }
   }
 
-  _spawnEnemy(type, x, z) {
+  // Spawn an authentic NMRiH-style packed zombie crowd (mostly slow shamblers + sudden runners!)
+  _spawnZombieCrowd(cx, cz, count = 6, spread = 4.6, runnerChance = null) {
+    const diff = this._diff || {};
+    const baseRc = runnerChance !== null ? runnerChance : Math.min(0.36, Math.max(0.18, diff.runnerBias ?? 0.25));
+    const bound = Math.max(41, (this.world?.worldRadius || 174) - 5);
+    const baseAng = Math.random() * Math.PI * 2;
+    let runnersSpawned = 0;
+    const minRunners = count >= 5 ? 1 : 0;
+
+    for (let i = 0; i < count; i++) {
+      const ang = baseAng + i * 2.399963 + (Math.random() - 0.5) * 0.45; // golden-angle organic cluster
+      const rad = count <= 1 ? 0 : (0.75 + Math.sqrt((i + 0.5) / count) * spread);
+      let ex = cx + Math.cos(ang) * rad;
+      let ez = cz + Math.sin(ang) * rad;
+      if (this.world?.isNmoMap) {
+        ex = Math.max(-52, Math.min(52, ex));
+        ez = Math.max(-116, Math.min(114, ez));
+      } else {
+        ex = Math.max(-bound, Math.min(bound, ex));
+        ez = Math.max(-bound, Math.min(bound, ez));
+      }
+
+      // Guarantee realistic NMRiH shambler-majority + sudden-runner mix inside every crowd!
+      const forceRunnerThis = (i === count - 1 && runnersSpawned < minRunners)
+        ? true
+        : (Math.random() < baseRc);
+      let type = 'stalker';
+      if (forceRunnerThis) {
+        runnersSpawned++;
+        const rr = Math.random();
+        if (rr < 0.52) type = 'stalker';        // Classic sudden-sprint regular zombie!
+        else if (rr < 0.78) type = 'twitcher';
+        else if (rr < 0.90) type = 'screamer';
+        else type = 'phantom';
+      } else {
+        const sr = Math.random();
+        if (sr < 0.58) type = 'stalker';        // Core slow shambling walker crowd!
+        else if (sr < 0.72) type = 'hazmat';
+        else if (sr < 0.82) type = 'bloater';
+        else if (sr < 0.91) type = 'crawler';
+        else if (sr < 0.97) type = 'screamer';
+        else type = 'butcher';
+      }
+      this._spawnEnemy(type, ex, ez, forceRunnerThis);
+    }
+  }
+
+  _spawnEnemy(type, x, z, forceRunner = null) {
     let sx = x, sz = z;
     if (this.world && this.world.isBlocked(sx, sz, ENEMY_RADIUS + 0.1)) {
       const clear = this.world.findClearSpotNear ? this.world.findClearSpotNear(sx, sz, ENEMY_RADIUS + 0.08) : null;
@@ -4462,7 +4529,7 @@ class BlackoutGame {
       }
     }
     const id = 'e_' + this.enemyIdSeq++;
-    const en = new HorrorEnemy(this.scene, this.textures, id, type, sx, sz, this._diff);
+    const en = new HorrorEnemy(this.scene, this.textures, id, type, sx, sz, this._diff, forceRunner);
     const spawnGy = (this.world && typeof this.world.getGroundY === 'function') ? this.world.getGroundY(sx, sz) : 0;
     const spawnHouse = (this.world && typeof this.world.getHouseAt === 'function') ? Boolean(this.world.getHouseAt(sx, sz)) : false;
     const spawnFloorY = spawnHouse ? Math.max(spawnGy, 0.17) : spawnGy;
@@ -5020,9 +5087,8 @@ class BlackoutGame {
           this._playNmoGateSfx(cfg.gate1Sfx);
           if (this.net.isOnline) this.net.send({ t: 'nmo_gate', gateId: 'nmo_gate_1', sfx: cfg.gate1Sfx });
           this._addFeed(`${cfg.gate1Name} OPENED! Sector 2 breached — scavenge ${cfg.partsNeeded}× ${cfg.partName}!`, 'ok');
-          this._spawnEnemy('twitcher', -3.0, 62);
-          this._spawnEnemy('bloater', 3.5, 56);
-          this._alertEnemiesBySound(new THREE.Vector3(0, 0, 74), 38, 'gate');
+          this._spawnZombieCrowd(0, 62, 6, 4.4, 0.30);
+          this._alertEnemiesBySound(new THREE.Vector3(0, 0, 74), 42, 'gate');
           this._broadcastMissionState();
           this._updateMissionHud();
         }
@@ -5044,10 +5110,8 @@ class BlackoutGame {
           this._playNmoGateSfx(cfg.gate2Sfx);
           if (this.net.isOnline) this.net.send({ t: 'nmo_gate', gateId: 'nmo_gate_2', sfx: cfg.gate2Sfx });
           this._addFeed(`POWER RESTORED! ${cfg.gate2Name} opened — find ${cfg.tool2Name} in Sector 3!`, 'ok');
-          this._spawnEnemy('screamer', 0, 14);
-          this._spawnEnemy('phantom', -4.0, 8);
-          this._spawnEnemy('hazmat', 4.0, 10);
-          this._alertEnemiesBySound(new THREE.Vector3(6.8, 0, 50.5), 46, 'gen');
+          this._spawnZombieCrowd(0, 12, 7, 4.6, 0.32);
+          this._alertEnemiesBySound(new THREE.Vector3(6.8, 0, 50.5), 48, 'gen');
           this._broadcastMissionState();
           this._updateMissionHud();
         }
@@ -5066,10 +5130,9 @@ class BlackoutGame {
           if (this.net.isOnline) this.net.send({ t: 'nmo_gate', gateId: 'nmo_gate_3', sfx: cfg.gate3Sfx });
           this.audio.playMonsterSound('butcher', 12);
           this._addFeed(`${cfg.gate3Name} BREACHED! Sector 4 ambush — scavenge ${cfg.breachPartsNeeded}× ${cfg.breachPartName}!`, 'warn');
-          this._spawnEnemy('butcher', 0, -40);
-          this._spawnEnemy('bloater', -5.0, -34);
-          this._spawnEnemy('phantom', 5.0, -36);
-          this._alertEnemiesBySound(new THREE.Vector3(0, 0, -22), 50, 'breach');
+          this._spawnEnemy('butcher', 0, -40, false);
+          this._spawnZombieCrowd(0, -36, 7, 4.8, 0.32);
+          this._alertEnemiesBySound(new THREE.Vector3(0, 0, -22), 54, 'breach');
           this._broadcastMissionState();
           this._updateMissionHud();
         }
@@ -5088,9 +5151,8 @@ class BlackoutGame {
           this._playNmoGateSfx(cfg.gate4Sfx);
           if (this.net.isOnline) this.net.send({ t: 'nmo_gate', gateId: 'nmo_gate_4', sfx: cfg.gate4Sfx });
           this._addFeed(`${cfg.gate4Name} DESTROYED! Push into Sector 5 & trigger ${cfg.extractName}!`, 'ok');
-          this._spawnEnemy('hazmat', -5.0, -86);
-          this._spawnEnemy('phantom', 5.0, -88);
-          this._alertEnemiesBySound(new THREE.Vector3(0, 0, -74), 52, 'breach');
+          this._spawnZombieCrowd(0, -86, 8, 5.0, 0.34);
+          this._alertEnemiesBySound(new THREE.Vector3(0, 0, -74), 56, 'breach');
           this._broadcastMissionState();
           this._updateMissionHud();
         }
@@ -5103,13 +5165,13 @@ class BlackoutGame {
           this.audio.playRadioStatic();
           this.audio.playMonsterSound('warden', 12);
           this._addFeed(`EXTRACTION SIGNALED! ${cfg.extractHoldText} (${Math.ceil(m.extractTimer)}s)`, 'warn');
-          // Final NMRiH Extraction Marathon Holdout: Double Wardens + Butcher + blackout swarm!
-          this._spawnEnemy('warden', -5.0, -82);
-          this._spawnEnemy('warden',  5.0, -84);
-          this._spawnEnemy('butcher', 0, -88);
-          this._spawnEnemy('bloater', -10, -90);
-          this._spawnEnemy('phantom',  10, -90);
-          this._alertEnemiesBySound(new THREE.Vector3(0, 0, -108), 75, 'extract');
+          // Final NMRiH Extraction Marathon Holdout: Double Wardens + Butcher + crowded undead wave!
+          this._spawnEnemy('warden', -5.0, -82, false);
+          this._spawnEnemy('warden',  5.0, -84, false);
+          this._spawnEnemy('butcher', 0, -88, false);
+          this._spawnZombieCrowd(-9.0, -90, 6, 4.6, 0.34);
+          this._spawnZombieCrowd( 9.0, -90, 6, 4.6, 0.34);
+          this._alertEnemiesBySound(new THREE.Vector3(0, 0, -108), 80, 'extract');
           this._broadcastMissionState();
           this._updateMissionHud();
         }
@@ -6431,35 +6493,27 @@ class BlackoutGame {
         }
       }
 
-      // Difficulty-scaled horde density & spawn pacing (v3.8.0: bigger swarms + 9 zombie types!)
+      // Difficulty-scaled crowded NMRiH horde density & mini-pack spawning (v3.9.0: up to 54 mixed shamblers & runners!)
       const highPressure = m.extractActive || m.uploadActive || m.id === 'cry_of_darkness';
-      const baseMax = highPressure ? 26 : m.id === 'endless_night' ? Math.min(28, 16 + m.wave * 2) : 21;
-      const maxAlive = Math.max(12, Math.min(32, baseMax + (diff.maxAliveDelta || 0)));
+      const baseMax = highPressure ? 48 : m.id === 'endless_night' ? Math.min(48, 34 + m.wave * 2) : 38;
+      const maxAlive = Math.max(24, Math.min(54, baseMax + (diff.maxAliveDelta || 0)));
       m.spawnTimer -= dt;
       if (m.spawnTimer <= 0 && aliveCount < maxAlive) {
-        m.spawnTimer = (highPressure ? 1.65 : 2.65) * (diff.spawnDelayMult || 1.0);
+        m.spawnTimer = (highPressure ? 1.85 : 3.10) * (diff.spawnDelayMult || 1.0);
         const bound = Math.max(41, (this.world.worldRadius || 174) - 5);
         const ang = Math.random() * Math.PI * 2;
-        const dist = 16 + Math.random() * 18;
+        const dist = 18 + Math.random() * 18;
         let sx = Math.max(-bound, Math.min(bound, this.player.pos.x + Math.cos(ang) * dist));
         let sz = Math.max(-bound, Math.min(bound, this.player.pos.z + Math.sin(ang) * dist));
         if (this.world.isNmoMap) {
           const g = (m.nmo && m.nmo.gates) || [false, false, false, false];
           const minZ = g[3] ? -116 : g[2] ? -70 : g[1] ? -18 : g[0] ? 30 : 78;
           sx = Math.max(-38, Math.min(38, sx));
-          sz = Math.max(minZ, Math.min(118, sz));
+          sz = Math.max(minZ, Math.min(114, sz));
         }
-        const r = Math.random();
-        const rb = Math.min(0.32, diff.runnerBias ?? 0.24);
-        let type = 'stalker';
-        if (r < rb * 0.65) type = 'twitcher';
-        else if (r < rb) type = 'phantom';
-        else if (r < rb + 0.14) type = 'crawler';
-        else if (r < rb + 0.26) type = 'screamer';
-        else if (r < rb + 0.39) type = 'bloater';
-        else if (r < rb + 0.50) type = 'hazmat';
-        else if (r < rb + 0.58) type = 'butcher';
-        this._spawnEnemy(type, sx, sz);
+        const packSize = Math.min(maxAlive - aliveCount, highPressure ? 3 : 2);
+        const rc = Math.min(0.36, Math.max(0.20, diff.runnerBias ?? 0.26));
+        this._spawnZombieCrowd(sx, sz, packSize, 2.8, rc);
       }
 
       // Collect ALL living survivors with stealth/noise metadata (flashlight, crouching, sprinting)!
@@ -6488,8 +6542,9 @@ class BlackoutGame {
         }
       }
 
-      // Budget up to 4 A* path solves per frame so mobile FPS stays rock-solid 60!
+      // Budget up to 4 A* path solves per frame + throttle distant idle zombies so 54+ crowds run silky smooth on mobile!
       let astarBudget = 4;
+      this._enemyAiTick = ((this._enemyAiTick || 0) + 1) % 3;
 
       for (let ei = 0; ei < aliveEnemies.length; ei++) {
         const en = aliveEnemies[ei];
@@ -6497,6 +6552,13 @@ class BlackoutGame {
         if (en.alertTimer > 0) en.alertTimer = Math.max(0, en.alertTimer - dt);
         if (en.packAlertCd > 0) en.packAlertCd = Math.max(0, en.packAlertCd - dt);
         if (en.pathTimer > 0) en.pathTimer = Math.max(0, en.pathTimer - dt);
+
+        // Mobile FPS optimization: distant idle zombies (>42m from player & unalerted) evaluate AI every 3rd frame
+        if (!highPressure && en.alertTimer <= 0 && en.aiState === 'idle' && (ei + this._enemyAiTick) % 3 !== 0) {
+          const pdx = en.pos.x - this.player.pos.x;
+          const pdz = en.pos.z - this.player.pos.z;
+          if (pdx * pdx + pdz * pdz > 1764) continue;
+        }
 
         // 1. SMART TARGET EVALUATION (Aggro-on-hit + Direct LOS preference + Stealth/Flashlight detection!)
         let bestTarget = null, bestScore = 999, bestDist = 999, bestHasLOS = false;
@@ -6635,8 +6697,8 @@ class BlackoutGame {
               const perpX = -Math.sin(toAng);
               const perpZ = Math.cos(toAng);
               let latOffset = (en.flankSlot || 0) * 1.85 * (diff.flankAggro || 0.6);
-              // Fast runners weave subtly side-to-side while rushing!
-              if (en.type === 'twitcher' || en.type === 'screamer') {
+              // Fast runners weave subtly side-to-side while rushing out of the crowd!
+              if (en.isRunner) {
                 latOffset += Math.sin(this.elapsedTime * 4.6 + (en.weavePhase || 0)) * 0.95 * (diff.flankAggro || 0.6);
               }
               const fx = goalX + perpX * latOffset;
@@ -6691,25 +6753,26 @@ class BlackoutGame {
             targetVx = Math.cos(desiredAngle) * en.speed * speedMult;
             targetVz = Math.sin(desiredAngle) * en.speed * speedMult;
 
-            // Soft zombie-to-zombie lateral separation so packs fan out and NEVER clog doorways!
+            // Tight NMRiH shoulder-to-shoulder crowd separation so dense mobs look packed without clogging doorways!
             let sepX = 0, sepZ = 0;
             const nearDoor = zHouse && zHouse.doorPos && Math.hypot(en.pos.x - zHouse.doorPos.x, en.pos.z - zHouse.doorPos.z) < 1.5;
-            const sepMin = nearDoor ? 0.62 : 0.92;
+            const sepMin = nearDoor ? 0.54 : 0.76;
+            const sepMin2 = sepMin * sepMin;
             for (let oi = 0; oi < aliveEnemies.length; oi++) {
               if (oi === ei) continue;
               const other = aliveEnemies[oi];
               const ox = en.pos.x - other.pos.x;
               const oz = en.pos.z - other.pos.z;
               const d2 = ox * ox + oz * oz;
-              if (d2 > 0.0001 && d2 < sepMin * sepMin) {
+              if (d2 > 0.0001 && d2 < sepMin2) {
                 const d = Math.sqrt(d2);
                 const w = (sepMin - d) / sepMin;
                 sepX += (ox / d) * w;
                 sepZ += (oz / d) * w;
               }
             }
-            targetVx += sepX * en.speed * (nearDoor ? 0.28 : 0.55);
-            targetVz += sepZ * en.speed * (nearDoor ? 0.28 : 0.55);
+            targetVx += sepX * en.speed * (nearDoor ? 0.25 : 0.48);
+            targetVz += sepZ * en.speed * (nearDoor ? 0.25 : 0.48);
           }
 
           const zBlend = 1 - Math.exp(-9.0 * dt);
@@ -7082,16 +7145,17 @@ class BlackoutGame {
         bestDist = d;
         let tag = 'ACTIVATE';
         if (inter.id === 'nmo_gate_1') {
-          tag = (this.selectedMapId === 'nmo_shelter' || this.selectedMapId === 'nmo_subway') ? 'SWIPE CARD'
-            : this.selectedMapId === 'nmo_canals' ? 'CRANK GATE'
-            : this.selectedMapId === 'nmo_asylum' ? 'UNLOCK GATE' : 'CUT CHAIN';
+          tag = (this.selectedMapId === 'nmo_shelter' || this.selectedMapId === 'nmo_subway' || this.selectedMapId === 'nmo_hospital') ? 'SWIPE CARD'
+            : (this.selectedMapId === 'nmo_canals' || this.selectedMapId === 'nmo_docks') ? 'CRANK GATE'
+            : (this.selectedMapId === 'nmo_asylum' || this.selectedMapId === 'nmo_prison') ? 'UNLOCK GATE' : 'CUT CHAIN';
         } else if (inter.id === 'nmo_gate_3') {
           tag = this.selectedMapId === 'nmo_shelter' ? 'OVERRIDE'
             : this.selectedMapId === 'nmo_canals' ? 'BREAK LOCK'
-            : this.selectedMapId === 'nmo_asylum' ? 'SHEAR LOCK'
-            : this.selectedMapId === 'nmo_subway' ? 'CUT LOCK' : 'PRY GATE';
+            : (this.selectedMapId === 'nmo_asylum' || this.selectedMapId === 'nmo_docks') ? 'SHEAR LOCK'
+            : (this.selectedMapId === 'nmo_subway' || this.selectedMapId === 'nmo_prison') ? 'CUT LOCK' : 'PRY GATE';
         } else if (inter.id === 'nmo_gate_4') {
-          tag = (this.selectedMapId === 'nmo_shelter' || this.selectedMapId === 'nmo_subway') ? 'WELD LOCK' : 'PLANT C4';
+          tag = (this.selectedMapId === 'nmo_shelter' || this.selectedMapId === 'nmo_subway' || this.selectedMapId === 'nmo_prison') ? 'WELD LOCK'
+            : this.selectedMapId === 'nmo_hospital' ? 'MELT LOCK' : 'PLANT C4';
         } else if (inter.id === 'nmo_gen') tag = 'POWER UP';
         else if (inter.id === 'nmo_extract') tag = 'CALL EVAC';
         best = { isPickup: false, id: inter.id, tag, label: inter.label };

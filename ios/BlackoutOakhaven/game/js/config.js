@@ -1,6 +1,6 @@
 // BLACKOUT: OAKHAVEN — Core Configuration, Weapons, Graphics Presets & 8 Cry of Fear Missions
 
-export const GAME_VERSION = '3.8.4';
+export const GAME_VERSION = '3.9.0';
 export const MAX_PLAYERS = 4;
 
 export const BACKPACK_LEVELS = {
@@ -747,6 +747,30 @@ export const MAPS = [
     banner: 'BLACKWOOD ASYLUM LOCKDOWN — ☠ HORROR ESCAPE',
     subtitle: '☠ SCARY NMRiH • 32 Wards + Morgue',
     description: 'Nightmare multi-wing psychiatric asylum escape (152m×244m, 32 haunted patient wards, sunken -2.0m Morgue Corridor, blood-flicker strobes & 4 lockdown gates): Unlock Cellblock 1, restore Asylum Power, breach Isolation Wing, blast the Gate, and hold Helipad Evac!'
+  },
+  {
+    id: 'nmo_hospital',
+    name: 'NMO: ST. JUDE QUARANTINE',
+    mode: 'nmo',
+    banner: 'ST. JUDE HOSPITAL OUTBREAK — 152m×244m NMRiH ESCAPE',
+    subtitle: '★ NMRiH 7-Stage • 32 Medical Wings',
+    description: 'Massive quarantined hospital escape (152m×244m, 32 ER wards, ICU, Pharmacy, Operating Theaters & Helipad Plaza, 4 lockdown gates): Swipe ER Keycard, collect 3 Batteries, restore Backup Power, pry Containment Gate, detonate Barricade, and hold Medevac!'
+  },
+  {
+    id: 'nmo_prison',
+    name: 'NMO: BLACKGATE PRISON',
+    mode: 'nmo',
+    banner: 'BLACKGATE PENITENTIARY RIOT — 152m×244m NMRiH ESCAPE',
+    subtitle: '☠ SCARY NMRiH • 32 Cellblocks & Yard',
+    description: 'Grim maximum-security prison riot escape (152m×244m, 32 cellblocks, cafeteria, armory, solitary & prison yard, 4 steel gates): Unlock Cellblock A, collect 3 Breaker Cores, power Security Grid, cut Death Row Gate, weld Razor-Wire Gate, and hold Convoy Evac!'
+  },
+  {
+    id: 'nmo_docks',
+    name: 'NMO: DEADWATER HARBOR',
+    mode: 'nmo',
+    banner: 'DEADWATER SHIPPING PORT — 152m×244m NMRiH ESCAPE',
+    subtitle: '★ NMRiH Port • 32 Depots + Slipway',
+    description: 'Fog-drenched container port escape (152m×244m, 32 warehouses, drydocks, freight yards & sunken -2.2m Shipping Slipway, 4 harbor gates): Crank Yard Gate, fuel Crane Generator with 3 Diesel Cans, cut Pier Gate, blast Container Barricade, and hold Ferry Evac!'
   }
 ];
 
@@ -920,6 +944,108 @@ export const NMO_OBJECTIVES = {
     extractId: 'nmo_extract',
     extractName: 'ASYLUM HELIPAD BEACON',
     extractHoldText: 'HOLD ASYLUM COURTYARD HELIPAD AGAINST NIGHTMARE WARDENS!'
+  },
+  nmo_hospital: {
+    mapName: 'NMO: ST. JUDE QUARANTINE',
+    extractTime: 70,
+    tool1Id: 'nmo_tool_1',
+    tool1Name: 'ER MASTER KEYCARD',
+    tool1Hint: 'Search Triage & Ambulance Bay (Sector 1)',
+    gate1Id: 'nmo_gate_1',
+    gate1Name: 'EMERGENCY LOCKDOWN DOOR A',
+    gate1Action: 'SWIPE ER KEYCARD',
+    gate1Sfx: 'door',
+    partName: 'BACKUP BATTERY MODULE',
+    partsNeeded: 3,
+    genId: 'nmo_gen',
+    genName: 'HOSPITAL BACKUP GENERATOR',
+    gate2Id: 'nmo_gate_2',
+    gate2Name: 'SURGICAL BLAST SHUTTER B',
+    gate2Sfx: 'door',
+    tool2Id: 'nmo_tool_2',
+    tool2Name: 'HYDRAULIC JAWS OF LIFE',
+    tool2Hint: 'Search Operating Theater Wing (Sector 3)',
+    gate3Id: 'nmo_gate_3',
+    gate3Name: 'BIOHAZARD CONTAINMENT GATE C',
+    gate3Action: 'PRY CONTAINMENT GATE C',
+    gate3Sfx: 'boltcut',
+    breachPartName: 'THERMITE BREACH CHARGE',
+    breachPartsNeeded: 2,
+    gate4Id: 'nmo_gate_4',
+    gate4Name: 'COLLAPSED HELIPAD BARRICADE',
+    gate4Action: 'DETONATE HELIPAD BARRICADE',
+    gate4Sfx: 'c4',
+    extractId: 'nmo_extract',
+    extractName: 'MEDEVAC CHOPPER BEACON',
+    extractHoldText: 'HOLD HOSPITAL HELIPAD FOR MEDEVAC EXTRACTION!'
+  },
+  nmo_prison: {
+    mapName: 'NMO: BLACKGATE PRISON',
+    extractTime: 75,
+    tool1Id: 'nmo_tool_1',
+    tool1Name: 'CELLBLOCK MASTER KEYS',
+    tool1Hint: 'Search Prison Intake & Guard Desk (Sector 1)',
+    gate1Id: 'nmo_gate_1',
+    gate1Name: 'CELLBLOCK A IRON GATE',
+    gate1Action: 'UNLOCK CELLBLOCK A GATE',
+    gate1Sfx: 'door',
+    partName: 'SUBSTATION BREAKER CORE',
+    partsNeeded: 3,
+    genId: 'nmo_gen',
+    genName: 'PRISON SECURITY GENERATOR',
+    gate2Id: 'nmo_gate_2',
+    gate2Name: 'YARD SECURITY SHUTTER B',
+    gate2Sfx: 'door',
+    tool2Id: 'nmo_tool_2',
+    tool2Name: 'HEAVY PRISON BOLT CUTTERS',
+    tool2Hint: 'Search Armory & Guardhouse (Sector 3)',
+    gate3Id: 'nmo_gate_3',
+    gate3Name: 'DEATH ROW LOCKDOWN GATE C',
+    gate3Action: 'CUT DEATH ROW CHAINS',
+    gate3Sfx: 'boltcut',
+    breachPartName: 'ACETYLENE CUTTING TANK',
+    breachPartsNeeded: 2,
+    gate4Id: 'nmo_gate_4',
+    gate4Name: 'PERIMETER RAZOR-WIRE GATE',
+    gate4Action: 'WELD OPEN PERIMETER GATE',
+    gate4Sfx: 'weld',
+    extractId: 'nmo_extract',
+    extractName: 'ARMORED CONVOY SIREN',
+    extractHoldText: 'HOLD BLACKGATE PRISON YARD UNTIL RESCUE CONVOY ARRIVES!'
+  },
+  nmo_docks: {
+    mapName: 'NMO: DEADWATER HARBOR',
+    extractTime: 75,
+    tool1Id: 'nmo_tool_1',
+    tool1Name: 'HARBOR GATE WRENCH',
+    tool1Hint: 'Search Customs & Port Gatehouse (Sector 1)',
+    gate1Id: 'nmo_gate_1',
+    gate1Name: 'CONTAINER YARD GATE #1',
+    gate1Action: 'CRANK YARD GATE #1',
+    gate1Sfx: 'door',
+    partName: 'MARINE DIESEL CAN',
+    partsNeeded: 3,
+    genId: 'nmo_gen',
+    genName: 'CRANE POWER GENERATOR',
+    gate2Id: 'nmo_gate_2',
+    gate2Name: 'DRYDOCK BLAST DOOR #2',
+    gate2Sfx: 'door',
+    tool2Id: 'nmo_tool_2',
+    tool2Name: 'HYDRAULIC CARGO CUTTER',
+    tool2Hint: 'Search Drydock Maintenance Bay (Sector 3)',
+    gate3Id: 'nmo_gate_3',
+    gate3Name: 'PIER SECURITY GATE #3',
+    gate3Action: 'CUT PIER SECURITY GATE',
+    gate3Sfx: 'boltcut',
+    breachPartName: 'C4 DEMOLITION PACK',
+    breachPartsNeeded: 2,
+    gate4Id: 'nmo_gate_4',
+    gate4Name: 'JACKKNIFED CONTAINER BARRICADE',
+    gate4Action: 'BLAST CONTAINER BARRICADE',
+    gate4Sfx: 'c4',
+    extractId: 'nmo_extract',
+    extractName: 'RESCUE FERRY HORN',
+    extractHoldText: 'HOLD DEADWATER FERRY PIER AGAINST DOUBLE WARDENS!'
   }
 };
 

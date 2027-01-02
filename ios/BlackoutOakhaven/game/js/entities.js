@@ -715,7 +715,7 @@ export class RemotePlayerAvatar {
 // REALISTIC SCULPTED HUMANOID ZOMBIES WITH TEETH, RAGS, GORE & RAGDOLLS!
 // =========================================================================
 export class HorrorEnemy {
-  constructor(scene, textures, id, type, x, z, diffCfg = null) {
+  constructor(scene, textures, id, type, x, z, diffCfg = null, forceRunner = null) {
     this.scene = scene;
     this.id = id;
     this.type = type;
@@ -729,26 +729,47 @@ export class HorrorEnemy {
     this.spottedByPlayer = false;
 
     const stats = {
-      // NMRiH-inspired undead horror roster (9 distinct archetypes with tougher survival HP!)
-      stalker:  { hp: 160, speed: 2.95, damage: 11, attackRange: 1.98, scale: 1.0,  eyeColor: 0xe6f8ff, tint: 0x857b74, shirtColor: 0x3b3532 },
-      twitcher: { hp: 125, speed: 5.15, damage: 10, attackRange: 1.92, scale: 0.96, eyeColor: 0xffd2d2, tint: 0x917c75, shirtColor: 0x452d2a },
-      crawler:  { hp: 105, speed: 4.65, damage: 9,  attackRange: 1.82, scale: 0.84, eyeColor: 0xffe49c, tint: 0x766860, shirtColor: 0x2e2a28 },
-      screamer: { hp: 145, speed: 4.05, damage: 12, attackRange: 2.00, scale: 1.05, eyeColor: 0xffffff, tint: 0xa29d97, shirtColor: 0x484440 },
-      bloater:  { hp: 295, speed: 2.25, damage: 14, attackRange: 2.18, scale: 1.26, eyeColor: 0x9dff3b, tint: 0x677858, shirtColor: 0x2f3b28 },
-      butcher:  { hp: 410, speed: 3.10, damage: 18, attackRange: 2.32, scale: 1.24, eyeColor: 0xff5a2a, tint: 0x6e5a56, shirtColor: 0x3c1717 },
-      phantom:  { hp: 145, speed: 4.90, damage: 13, attackRange: 2.08, scale: 1.12, eyeColor: 0xffffff, tint: 0xb7bdc4, shirtColor: 0x1a1d22 },
-      hazmat:   { hp: 270, speed: 3.25, damage: 12, attackRange: 2.00, scale: 1.06, eyeColor: 0xfff066, tint: 0x87836a, shirtColor: 0x9a841e },
-      warden:   { hp: 820, speed: 3.05, damage: 22, attackRange: 2.60, scale: 1.50, eyeColor: 0xff281c, tint: 0x5c5050, shirtColor: 0x261d1c }
-    }[type] || { hp: 160, speed: 2.95, damage: 11, attackRange: 1.98, scale: 1.0, eyeColor: 0xe6f8ff, tint: 0x857b74, shirtColor: 0x3b3532 };
+      // NMRiH-inspired undead horror roster (9 distinct archetypes — mixed shamblers & sudden runners!)
+      stalker:  { hp: 160, speed: 1.55, runSpeed: 4.65, damage: 11, attackRange: 1.98, scale: 1.0,  eyeColor: 0xe6f8ff, tint: 0x857b74, shirtColor: 0x3b3532 },
+      twitcher: { hp: 125, speed: 5.10, runSpeed: 5.10, damage: 10, attackRange: 1.92, scale: 0.96, eyeColor: 0xffd2d2, tint: 0x917c75, shirtColor: 0x452d2a },
+      crawler:  { hp: 105, speed: 1.85, runSpeed: 2.35, damage: 9,  attackRange: 1.82, scale: 0.84, eyeColor: 0xffe49c, tint: 0x766860, shirtColor: 0x2e2a28 },
+      screamer: { hp: 145, speed: 1.72, runSpeed: 4.75, damage: 12, attackRange: 2.00, scale: 1.05, eyeColor: 0xffffff, tint: 0xa29d97, shirtColor: 0x484440 },
+      bloater:  { hp: 295, speed: 1.55, runSpeed: 1.95, damage: 14, attackRange: 2.18, scale: 1.26, eyeColor: 0x9dff3b, tint: 0x677858, shirtColor: 0x2f3b28 },
+      butcher:  { hp: 410, speed: 2.65, runSpeed: 3.15, damage: 18, attackRange: 2.32, scale: 1.24, eyeColor: 0xff5a2a, tint: 0x6e5a56, shirtColor: 0x3c1717 },
+      phantom:  { hp: 145, speed: 4.90, runSpeed: 4.90, damage: 13, attackRange: 2.08, scale: 1.12, eyeColor: 0xffffff, tint: 0xb7bdc4, shirtColor: 0x1a1d22 },
+      hazmat:   { hp: 270, speed: 1.52, runSpeed: 4.25, damage: 12, attackRange: 2.00, scale: 1.06, eyeColor: 0xfff066, tint: 0x87836a, shirtColor: 0x9a841e },
+      warden:   { hp: 820, speed: 2.55, runSpeed: 3.05, damage: 22, attackRange: 2.60, scale: 1.50, eyeColor: 0xff281c, tint: 0x5c5050, shirtColor: 0x261d1c }
+    }[type] || { hp: 160, speed: 1.55, runSpeed: 4.65, damage: 11, attackRange: 1.98, scale: 1.0, eyeColor: 0xe6f8ff, tint: 0x857b74, shirtColor: 0x3b3532 };
 
     const hpMul = diffCfg?.hpMult ?? 1.0;
     const spdMul = diffCfg?.speedMult ?? 1.0;
     const dmgMul = diffCfg?.dmgMult ?? 1.0;
 
+    // NMRiH Crowd Gait Split: most walkers shamble slowly while a terrifying subset sprints!
+    const alwaysRunner = (type === 'twitcher' || type === 'phantom');
+    const neverRunner = (type === 'bloater' || type === 'crawler' || type === 'butcher' || type === 'warden');
+    if (alwaysRunner) {
+      this.isRunner = true;
+    } else if (neverRunner) {
+      this.isRunner = false;
+    } else if (forceRunner !== null && forceRunner !== undefined) {
+      this.isRunner = Boolean(forceRunner);
+    } else {
+      const biasScale = (diffCfg?.runnerBias ?? 0.24) / 0.24;
+      const baseChance = type === 'screamer' ? 0.36 : type === 'hazmat' ? 0.18 : 0.26;
+      this.isRunner = Math.random() < Math.max(0.10, Math.min(0.55, baseChance * biasScale));
+    }
+
+    const baseSpeed = this.isRunner
+      ? (stats.runSpeed + (Math.random() - 0.35) * 0.52)
+      : (stats.speed + (Math.random() - 0.5) * 0.42);
+    this.limpSide = Math.random() < 0.5 ? -1 : 1;
+    this.limpStrength = this.isRunner ? 0 : (0.55 + Math.random() * 0.65);
+
     this.scale = stats.scale;
     this.maxHp = Math.round(stats.hp * hpMul);
     this.hp = this.maxHp;
-    this.speed = +(stats.speed * spdMul).toFixed(3);
+    this.speed = +Math.max(1.05, baseSpeed * spdMul).toFixed(3);
     this.damage = Math.max(4, Math.round(stats.damage * dmgMul));
     this.attackRange = stats.attackRange;
     this.attackCooldown = 0;
@@ -1265,28 +1286,61 @@ export class HorrorEnemy {
       }
     }
 
-    // Smooth stride & shambling legs
-    const moveScale = this.staggerTimer > 0 ? 0.3 : 1.0;
-    this.animPhase += dt * (this.speed * 2.1 * moveScale);
+    // NMRiH Crowd Gait: eerie idle sway vs heavy limping shambler vs frantic hunched runner!
+    const velMag = Math.hypot(this.velX || 0, this.velZ || 0);
+    const isMoving = velMag > 0.28 || this.aiState === 'chase' || this.aiState === 'investigate';
+    const moveScale = this.staggerTimer > 0 ? 0.3 : (isMoving ? 1.0 : 0.18);
+    const animRate = this.isRunner
+      ? (this.speed * 2.55)
+      : (isMoving ? Math.max(2.1, this.speed * 2.0) : 1.15);
+    this.animPhase += dt * animRate * (this.staggerTimer > 0 ? 0.35 : 1.0);
     const stride = Math.sin(this.animPhase);
-    this.legL.rotation.x = stride * 0.58 * moveScale;
-    this.legR.rotation.x = -stride * 0.58 * moveScale;
+
+    // Leg stride: runners pump hard; shamblers drag their limp leg asymmetrically!
+    if (this.isRunner) {
+      this.legL.rotation.x = stride * 0.86 * moveScale;
+      this.legR.rotation.x = -stride * 0.86 * moveScale;
+    } else {
+      const dragL = this.limpSide < 0 ? (0.48 - this.limpStrength * 0.16) : 0.56;
+      const dragR = this.limpSide > 0 ? (0.48 - this.limpStrength * 0.16) : 0.56;
+      this.legL.rotation.x = stride * dragL * moveScale;
+      this.legR.rotation.x = -stride * dragR * moveScale;
+    }
 
     // Smoothly lift outstretched zombie arms when closing in on a player (NMRiH shambling reach!)
-    const targetReach = distToPlayer < 6.0 && this.staggerTimer <= 0 ? Math.min(1, (6.0 - distToPlayer) / 3.2) : 0;
+    const reachDist = this.isRunner ? 8.5 : 6.2;
+    const targetReach = distToPlayer < reachDist && this.staggerTimer <= 0 ? Math.min(1, (reachDist - distToPlayer) / 3.4) : 0;
     this.reachBlend += (targetReach - this.reachBlend) * (1 - Math.exp(-6.0 * dt));
 
-    // Base arm pose (natural shamble + outstretched reaching arms)
-    let armLX = this.reachBlend * 0.58 + Math.cos(this.animPhase) * (0.34 - this.reachBlend * 0.14);
-    let armRX = this.reachBlend * 0.62 - Math.cos(this.animPhase) * (0.34 - this.reachBlend * 0.14);
-    let armLZ = -0.06 - this.reachBlend * 0.08 + Math.sin(time * 2.6 + this.animPhase * 0.5) * 0.08;
-    let armRZ = 0.06 + this.reachBlend * 0.08 - Math.sin(time * 2.9 + this.animPhase * 0.5) * 0.08;
-    let elbowLX = this.reachBlend * 0.18;
-    let elbowRX = this.reachBlend * 0.18;
-    let bodyPitch = 0.08 + this.reachBlend * 0.10 + Math.abs(stride) * 0.04;
-    let bodyYaw = Math.sin(this.animPhase) * 0.08;
-    let bodyRoll = Math.cos(this.animPhase) * 0.06;
-    let headPitch = 0.06;
+    // Base arm & torso pose (limping shambler vs hunched sprinting runner!)
+    let armLX, armRX, armLZ, armRZ, elbowLX, elbowRX, bodyPitch, bodyYaw, bodyRoll, headPitch;
+    if (this.isRunner && isMoving) {
+      // Frantic hunched sprint — forward lean, bent elbows pumping fast, reaching claws when close!
+      armLX = 0.24 + this.reachBlend * 0.68 + Math.cos(this.animPhase) * (0.68 - this.reachBlend * 0.24);
+      armRX = 0.24 + this.reachBlend * 0.72 - Math.cos(this.animPhase) * (0.68 - this.reachBlend * 0.24);
+      armLZ = -0.14 - this.reachBlend * 0.08 + Math.sin(time * 5.2 + this.animPhase * 0.5) * 0.09;
+      armRZ = 0.14 + this.reachBlend * 0.08 - Math.sin(time * 5.6 + this.animPhase * 0.5) * 0.09;
+      elbowLX = 0.62 - this.reachBlend * 0.34;
+      elbowRX = 0.62 - this.reachBlend * 0.34;
+      bodyPitch = 0.28 + this.reachBlend * 0.12 + Math.abs(stride) * 0.08;
+      bodyYaw = Math.sin(this.animPhase) * 0.13;
+      bodyRoll = Math.cos(this.animPhase) * 0.07;
+      headPitch = -0.14 + Math.abs(stride) * 0.06;
+    } else {
+      // Classic NMRiH Shambler — heavy side-to-side lurch, drooping shoulder, outstretched groaning arms!
+      const limp = this.limpStrength || 0.75;
+      const shamReach = Math.max(this.reachBlend, isMoving ? 0.28 : 0.12);
+      armLX = shamReach * 0.62 + Math.cos(this.animPhase) * (0.28 - shamReach * 0.10) * moveScale;
+      armRX = shamReach * 0.66 - Math.cos(this.animPhase) * (0.28 - shamReach * 0.10) * moveScale;
+      armLZ = -0.05 - shamReach * 0.08 + Math.sin(time * 2.1 + this.animPhase * 0.5) * 0.09;
+      armRZ = 0.05 + shamReach * 0.08 - Math.sin(time * 2.4 + this.animPhase * 0.5) * 0.09;
+      elbowLX = shamReach * 0.22;
+      elbowRX = shamReach * 0.22;
+      bodyPitch = 0.10 + shamReach * 0.10 + Math.abs(stride) * 0.05 * moveScale;
+      bodyYaw = Math.sin(this.animPhase) * (0.10 + limp * 0.04) * moveScale;
+      bodyRoll = (Math.cos(this.animPhase) * (0.09 + limp * 0.06) + this.limpSide * 0.05 * limp) * (isMoving ? 1.0 : 0.55);
+      headPitch = 0.08 + Math.sin(time * 1.7 + this.animPhase * 0.4) * 0.06;
+    }
 
     // 3-PHASE VISCERAL ARM ATTACK ANIMATION (Wind-up -> Violent Swipe/Grab -> Follow-through!)
     if (this.attackAnim > 0) {
