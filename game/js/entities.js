@@ -729,13 +729,17 @@ export class HorrorEnemy {
     this.spottedByPlayer = false;
 
     const stats = {
-      // NMRiH-inspired undead pacing: relentless shambling Walkers + terrifying sprinting Runners!
-      stalker:  { hp: 108, speed: 2.85, damage: 10, attackRange: 1.95, scale: 1.0,  eyeColor: 0xe6f8ff, tint: 0x857b74, shirtColor: 0x3b3532 },
-      twitcher: { hp: 85,  speed: 5.05, damage: 9,  attackRange: 1.9,  scale: 0.96, eyeColor: 0xffd2d2, tint: 0x917c75, shirtColor: 0x452d2a },
-      crawler:  { hp: 68,  speed: 4.55, damage: 8,  attackRange: 1.8,  scale: 0.84, eyeColor: 0xffe49c, tint: 0x766860, shirtColor: 0x2e2a28 },
-      screamer: { hp: 96,  speed: 3.95, damage: 12, attackRange: 1.98, scale: 1.05, eyeColor: 0xffffff, tint: 0xa29d97, shirtColor: 0x484440 },
-      warden:   { hp: 560, speed: 2.95, damage: 20, attackRange: 2.55, scale: 1.48, eyeColor: 0xff281c, tint: 0x5c5050, shirtColor: 0x261d1c }
-    }[type] || { hp: 108, speed: 2.85, damage: 10, attackRange: 1.95, scale: 1.0, eyeColor: 0xe6f8ff, tint: 0x857b74, shirtColor: 0x3b3532 };
+      // NMRiH-inspired undead horror roster (9 distinct archetypes with tougher survival HP!)
+      stalker:  { hp: 160, speed: 2.95, damage: 11, attackRange: 1.98, scale: 1.0,  eyeColor: 0xe6f8ff, tint: 0x857b74, shirtColor: 0x3b3532 },
+      twitcher: { hp: 125, speed: 5.15, damage: 10, attackRange: 1.92, scale: 0.96, eyeColor: 0xffd2d2, tint: 0x917c75, shirtColor: 0x452d2a },
+      crawler:  { hp: 105, speed: 4.65, damage: 9,  attackRange: 1.82, scale: 0.84, eyeColor: 0xffe49c, tint: 0x766860, shirtColor: 0x2e2a28 },
+      screamer: { hp: 145, speed: 4.05, damage: 12, attackRange: 2.00, scale: 1.05, eyeColor: 0xffffff, tint: 0xa29d97, shirtColor: 0x484440 },
+      bloater:  { hp: 295, speed: 2.25, damage: 14, attackRange: 2.18, scale: 1.26, eyeColor: 0x9dff3b, tint: 0x677858, shirtColor: 0x2f3b28 },
+      butcher:  { hp: 410, speed: 3.10, damage: 18, attackRange: 2.32, scale: 1.24, eyeColor: 0xff5a2a, tint: 0x6e5a56, shirtColor: 0x3c1717 },
+      phantom:  { hp: 145, speed: 4.90, damage: 13, attackRange: 2.08, scale: 1.12, eyeColor: 0xffffff, tint: 0xb7bdc4, shirtColor: 0x1a1d22 },
+      hazmat:   { hp: 270, speed: 3.25, damage: 12, attackRange: 2.00, scale: 1.06, eyeColor: 0xfff066, tint: 0x87836a, shirtColor: 0x9a841e },
+      warden:   { hp: 820, speed: 3.05, damage: 22, attackRange: 2.60, scale: 1.50, eyeColor: 0xff281c, tint: 0x5c5050, shirtColor: 0x261d1c }
+    }[type] || { hp: 160, speed: 2.95, damage: 11, attackRange: 1.98, scale: 1.0, eyeColor: 0xe6f8ff, tint: 0x857b74, shirtColor: 0x3b3532 };
 
     const hpMul = diffCfg?.hpMult ?? 1.0;
     const spdMul = diffCfg?.speedMult ?? 1.0;
@@ -953,12 +957,87 @@ export class HorrorEnemy {
       this.wardenGlow.position.set(0, 1.24 * s, -0.2 * s);
       // Note: Warden's real red PointLight is served by world.setWardenLight() fixed pool (ZERO shader recompile on spawn/death!)
       this.bodyPivot.add(ironCollar, core, this.wardenGlow);
+    } else if (this.type === 'bloater') {
+      // Swollen grotesque toxic gut & glowing green bile pustules!
+      const bellyGeo = getCachedGeo('z_bloat_belly', () => new THREE.SphereGeometry(0.28, 10, 8));
+      const pustuleGeo = getCachedGeo('z_bloat_pust', () => new THREE.SphereGeometry(0.068, 7, 7));
+      const bileMat = getCachedGeo('z_bloat_mat', () => new THREE.MeshStandardMaterial({
+        color: 0x76b832, emissive: 0x458014, emissiveIntensity: 0.75, roughness: 0.28, metalness: 0.08
+      }));
+      const belly = new THREE.Mesh(bellyGeo, skinMat);
+      belly.scale.set(1.18 * s, 1.05 * s, 1.25 * s);
+      belly.position.set(0, 0.24 * s, -0.10 * s);
+      torsoGrp.add(belly);
+      const pustPos = [
+        [-0.14, 0.34, -0.28], [0.16, 0.26, -0.26], [0.02, 0.14, -0.34],
+        [-0.18, 0.48, -0.08], [0.18, 0.44, 0.10], [0.0, 0.36, 0.18]
+      ];
+      for (const [px, py, pz] of pustPos) {
+        const p = new THREE.Mesh(pustuleGeo, bileMat);
+        p.scale.setScalar(s);
+        p.position.set(px * s, py * s, pz * s);
+        torsoGrp.add(p);
+      }
+      this.bloaterMat = bileMat;
+    } else if (this.type === 'butcher') {
+      // Welded iron executioner face-plate, bloodied leather apron & massive meat cleaver on right forearm!
+      const maskGeo = getCachedGeo('z_butch_mask', () => new THREE.BoxGeometry(0.20, 0.22, 0.05));
+      const apronGeo = getCachedGeo('z_butch_apron', () => new THREE.BoxGeometry(0.36, 0.78, 0.04));
+      const cleaverGeo = getCachedGeo('z_butch_cleave', () => new THREE.BoxGeometry(0.022, 0.13, 0.48));
+      const ironMat = getCachedGeo('z_butch_iron', () => new THREE.MeshStandardMaterial({ color: 0x3b3d42, roughness: 0.55, metalness: 0.78 }));
+      const apronMat = getCachedGeo('z_butch_apronm', () => new THREE.MeshStandardMaterial({ color: 0x3d0d0d, roughness: 0.42, metalness: 0.12 }));
+      const mask = new THREE.Mesh(maskGeo, ironMat);
+      mask.scale.setScalar(s);
+      mask.position.set(0, 0.085 * s, -0.105 * s);
+      this.headGroup.add(mask);
+      const apron = new THREE.Mesh(apronGeo, apronMat);
+      apron.scale.setScalar(s);
+      apron.position.set(0, 0.10 * s, -0.145 * s);
+      torsoGrp.add(apron);
+      const cleaver = new THREE.Mesh(cleaverGeo, ironMat);
+      cleaver.scale.setScalar(s);
+      cleaver.position.set(0, -0.14 * s, -0.44 * s);
+      if (this.armR.userData.elbow) this.armR.userData.elbow.add(cleaver);
+    } else if (this.type === 'phantom') {
+      // Tall skeletal hollow wraith: gaunt limbs, elongated razor claws, unsettling spectral silhouette!
+      torsoGrp.scale.set(0.76, 1.12, 0.78);
+      this.armL.scale.set(0.82, 1.24, 1.25);
+      this.armR.scale.set(0.82, 1.24, 1.25);
+      const wisp = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: textures.glow, color: 0xcfe8ff, blending: THREE.AdditiveBlending,
+          transparent: true, opacity: 0.24, depthWrite: false
+        })
+      );
+      wisp.scale.set(0.95 * s, 1.35 * s, 1);
+      wisp.position.set(0, 1.25 * s, 0);
+      this.bodyPivot.add(wisp);
+      this.wardenGlow = wisp;
+    } else if (this.type === 'hazmat') {
+      // Torn quarantine yellow biohazard hood, cracked dark visor & dented oxygen tank on back!
+      const visorGeo = getCachedGeo('z_haz_visor', () => new THREE.BoxGeometry(0.18, 0.11, 0.06));
+      const tankGeo = getCachedGeo('z_haz_tank', () => new THREE.CylinderGeometry(0.085, 0.085, 0.44, 10));
+      const visorMat = getCachedGeo('z_haz_vmat', () => new THREE.MeshStandardMaterial({ color: 0x162226, roughness: 0.18, metalness: 0.85 }));
+      const tankMat = getCachedGeo('z_haz_tmat', () => new THREE.MeshStandardMaterial({ color: 0x9c821e, roughness: 0.48, metalness: 0.55 }));
+      const visor = new THREE.Mesh(visorGeo, visorMat);
+      visor.scale.setScalar(s);
+      visor.position.set(0, 0.095 * s, -0.098 * s);
+      this.headGroup.add(visor);
+      const tank = new THREE.Mesh(tankGeo, tankMat);
+      tank.scale.setScalar(s);
+      tank.position.set(0, 0.36 * s, 0.16 * s);
+      torsoGrp.add(tank);
     }
   }
 
   takeDamage(amount, hitDir = null, knockForce = 3.2, isHeadshot = false) {
     if (!this.alive) return false;
-    this.hp -= amount;
+    // Armored Butchers & Hazmats resist body shots (aim for the head!)
+    let dmg = amount;
+    if (!isHeadshot && (this.type === 'butcher' || this.type === 'hazmat')) {
+      dmg *= 0.72;
+    }
+    this.hp -= dmg;
     this.hitFlash = 0.14;
     if (this.hp <= 0) {
       this.hp = 0;
@@ -979,7 +1058,7 @@ export class HorrorEnemy {
     if (this.wardenLight) this.wardenLight.intensity = 0.5;
     if (this.wardenGlow) this.wardenGlow.material.opacity = 0.14;
 
-    if (isHeadshot && this.type !== 'warden') {
+    if (isHeadshot && this.type !== 'warden' && this.type !== 'butcher') {
       this.headGroup.visible = false;
       this.neckStump.visible = true;
     }
@@ -988,7 +1067,8 @@ export class HorrorEnemy {
       ? new THREE.Vector3(hitDir.x || 0, 0, hitDir.z || 0).normalize()
       : new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     if (dir.lengthSq() < 0.001) dir.set(0, 0, -1);
-    const speed = Math.min(7.5, knockForce * (this.type === 'warden' ? 0.5 : 1.0));
+    const heavyMult = (this.type === 'warden' || this.type === 'butcher' || this.type === 'bloater') ? 0.5 : 1.0;
+    const speed = Math.min(7.5, knockForce * heavyMult);
     this.ragdoll.vel.set(dir.x * speed, 0.65 + Math.random() * 0.45, dir.z * speed);
 
     const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
@@ -1011,13 +1091,14 @@ export class HorrorEnemy {
     this.attackAnim = 0.001;
     this.attackHitPending = true;
     this.attackStyle = style !== null ? style : Math.floor(Math.random() * 3); // 0=R slash, 1=L slash, 2=double-arm grab lunge
-    this.attackDuration = this.type === 'twitcher' ? 0.54 : this.type === 'warden' ? 0.86 : 0.72;
+    this.attackDuration = (this.type === 'twitcher' || this.type === 'phantom') ? 0.52 : (this.type === 'warden' || this.type === 'butcher') ? 0.84 : 0.72;
   }
 
   applyShove(pushDir, strength = 5.4) {
     if (!this.alive || this.isRagdoll) return;
-    const scale = this.type === 'warden' ? 0.42 : 1.0;
-    this.staggerTimer = this.type === 'warden' ? 0.45 : 1.15;
+    const isHeavy = this.type === 'warden' || this.type === 'butcher' || this.type === 'bloater';
+    const scale = isHeavy ? 0.40 : (this.type === 'hazmat' ? 0.65 : 1.0);
+    this.staggerTimer = isHeavy ? 0.45 : (this.type === 'hazmat' ? 0.75 : 1.15);
     this.attackAnim = 0;
     this.attackHitPending = false; // Interrupts zombie attack wind-up!
     this.attackCooldown = Math.max(this.attackCooldown, 0.85);

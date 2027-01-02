@@ -62,37 +62,48 @@
           <button id="btn-open-friends" type="button" class="btn btn-outline btn-friends">
             👥 FRIENDS <span id="friends-badge" class="friends-badge hidden">0</span>
           </button>
-          <button id="btn-open-hud-editor" type="button" class="btn btn-outline">🎮 BUTTONS</button>
+          <button id="btn-open-hud-editor" type="button" class="btn btn-outline">🎮 HUD</button>
           <button id="btn-open-settings" class="btn btn-ghost">⚙ SETTINGS</button>
           <button id="btn-exit-game" type="button" class="btn btn-exit" title="Exit Game">⏻ EXIT</button>
         </div>
       </header>
 
-      <!-- VIEW 1: CLEAN UNCLUTTERED MAIN MENU -->
+      <!-- VIEW 1: ORGANIZED, USER-FRIENDLY MAIN MENU -->
       <div id="view-solo" class="menu-grid menu-home-grid">
-        <!-- Left Slot: Clean 2-Tab Match Setup Panel (shared with Online Room Lobby!) -->
+        <!-- Left Slot: Clean 3-Tab Match Setup Panel (shared with Online Room Lobby!) -->
         <div id="solo-settings-slot" class="slot-col">
           <div id="panel-match-settings" class="panel match-setup-panel">
             <div id="room-host-banner" class="host-banner hidden">👑 YOU ARE HOST — YOU CONTROL MATCH SETTINGS</div>
-            <div class="setup-tabs" role="tablist">
-              <button type="button" class="setup-tab active" data-setup-tab="map">🗺 MAP &amp; MODE</button>
+            <div class="setup-tabs setup-tabs-3" role="tablist">
+              <button type="button" class="setup-tab active" data-setup-tab="map">🗺 MAP</button>
               <button type="button" class="setup-tab" data-setup-tab="mission">📋 MISSION</button>
+              <button type="button" class="setup-tab" data-setup-tab="diff">💀 DIFFICULTY</button>
             </div>
 
             <div id="setup-pane-map" class="setup-pane active">
-              <div class="panel-title">MAP</div>
+              <div class="map-filter-row">
+                <button type="button" class="map-filter-btn active" data-map-filter="all">ALL (12)</button>
+                <button type="button" class="map-filter-btn" data-map-filter="sandbox">SANDBOX (7)</button>
+                <button type="button" class="map-filter-btn" data-map-filter="nmo">★ NMO STORY (5)</button>
+              </div>
               <div id="map-selector" class="map-selector"></div>
               <div id="map-desc" class="map-desc"></div>
-              <div class="panel-title" style="margin-top:4px;">DIFFICULTY</div>
-              <div id="diff-selector" class="diff-selector"></div>
-              <div id="diff-desc" class="diff-desc"></div>
             </div>
 
             <div id="setup-pane-mission" class="setup-pane">
-              <div class="panel-title">CHOOSE MISSION</div>
+              <div class="panel-title">CHOOSE OBJECTIVE CHAPTER</div>
               <div id="mission-list" class="mission-list"></div>
               <div class="mission-brief">
                 <div id="mission-desc">Search dark houses for guns &amp; fuse cells.</div>
+              </div>
+            </div>
+
+            <div id="setup-pane-diff" class="setup-pane">
+              <div class="panel-title">SELECT HORROR DIFFICULTY</div>
+              <div id="diff-selector" class="diff-selector diff-selector-lg"></div>
+              <div id="diff-desc" class="diff-desc"></div>
+              <div class="diff-tip-card">
+                <b>☠ 9 INFECTED TYPES:</b> Stalkers, Twitchers, Crawlers, Screamers, Toxic Bloaters, Armored Hazmats, Spectral Phantoms, Cleaver Butchers &amp; Wardens.
               </div>
             </div>
           </div>
@@ -101,20 +112,20 @@
         <!-- Right Panel: Clean Play Hub (Play Solo, Online Multiplayer & Quick Squad Toggle) -->
         <div class="panel solo-right-panel">
           <div class="home-summary-card">
-            <div class="home-summary-label">SELECTED MISSION</div>
+            <div class="home-summary-label">READY TO DEPLOY</div>
             <div id="home-summary-title" class="home-summary-title">OAKHAVEN TOWN • NORMAL</div>
             <div id="home-summary-sub" class="home-summary-sub">CH.1 — BLACKOUT PROTOCOL</div>
           </div>
 
           <button id="btn-deploy" class="btn btn-danger btn-lg btn-block home-play-btn">
             <span class="play-btn-main">▶ PLAY SOLO</span>
-            <span class="play-btn-sub">Instant Match • Works 100% Offline</span>
+            <span class="play-btn-sub">Instant Match • 28 Guns • Works 100% Offline</span>
           </button>
 
           <button id="btn-open-multiplayer" type="button" class="mp-hero-btn">
             <div class="mp-hero-left">
               <div class="mp-hero-title">🌍 ONLINE MULTIPLAYER</div>
-              <div class="mp-hero-sub">Create Room • Server Browser • Direct Low-Ping P2P</div>
+              <div class="mp-hero-sub">Create Room • Server Browser • Voice &amp; Squad Chat</div>
             </div>
             <div class="mp-hero-right">
               <span id="mp-btn-meta" class="mp-meta-pill">SCANNING...</span>
@@ -448,14 +459,6 @@
 
             <div class="setting-row">
               <div>
-                <div class="s-name">Show Tactical Mini-Radar</div>
-                <div class="s-desc">Shows village houses, teammates &amp; objectives</div>
-              </div>
-              <input type="checkbox" id="set-radar" />
-            </div>
-
-            <div class="setting-row">
-              <div>
                 <div class="s-name">Movement Joystick Mode</div>
                 <div class="s-desc">Floating joystick appears under thumb &amp; follows when moving</div>
               </div>
@@ -467,8 +470,8 @@
 
             <div class="setting-row">
               <div>
-                <div class="s-name">Customize Touch Buttons &amp; Size</div>
-                <div class="s-desc">Drag buttons anywhere &amp; resize each control individually</div>
+                <div class="s-name">Customize &amp; Hide Touch Buttons</div>
+                <div class="s-desc">Move, resize, or hide/remove any HUD button (including mic, chat &amp; top-right)</div>
               </div>
               <button type="button" id="btn-settings-hud-editor" class="btn btn-primary btn-xs">🎮 CUSTOMIZE</button>
             </div>
@@ -748,7 +751,6 @@
       </div>
 
       <div class="hud-top-right">
-        <canvas id="radar-canvas" width="110" height="110"></canvas>
         <div class="hud-top-btns">
           <button id="btn-hud-bag" class="hud-icon-btn hud-bag-btn" title="Backpack [B]">🎒<span id="hud-bag-cap" class="hud-bag-cap">5/10</span></button>
           <button id="btn-hud-scoreboard" class="hud-icon-btn" title="Scoreboard [TAB]">📊</button>
@@ -848,7 +850,7 @@
       </div>
     </div>
 
-    <!-- Interactive HUD Button Customizer Overlay (Drag & Resize Every Button!) -->
+    <!-- Interactive HUD Button Customizer Overlay (Drag, Resize & Hide/Show Every Button!) -->
     <div id="hud-editor-bar" class="hud-editor-bar hidden">
       <div class="hud-ed-row">
         <span class="hud-ed-badge">🎮 EDIT: <strong id="hud-ed-selected">TAP A BUTTON</strong></span>
@@ -861,12 +863,14 @@
           <input type="range" id="hud-ed-alpha" min="35" max="100" step="5" value="100" />
         </label>
         <div class="hud-ed-actions">
+          <button type="button" id="btn-hud-ed-hide" class="btn btn-xs btn-hide-toggle">🚫 HIDE</button>
+          <button type="button" id="btn-hud-ed-show-all" class="btn btn-xs btn-outline">👁 SHOW ALL</button>
           <button type="button" id="btn-hud-ed-reset-one" class="btn btn-xs btn-outline">↺ ONE</button>
-          <button type="button" id="btn-hud-ed-reset-all" class="btn btn-xs btn-ghost">RESET ALL</button>
+          <button type="button" id="btn-hud-ed-reset-all" class="btn btn-xs btn-ghost">RESET</button>
           <button type="button" id="btn-hud-ed-save" class="btn btn-xs btn-primary">✔ SAVE</button>
         </div>
       </div>
-      <div class="hud-ed-hint">Drag any button to move it • Tap a button to resize or change opacity</div>
+      <div class="hud-ed-hint">Drag any button (including mic, chat &amp; top-right icons) • Tap a button to resize, adjust alpha, or HIDE/REMOVE it</div>
     </div>
   </section>
 

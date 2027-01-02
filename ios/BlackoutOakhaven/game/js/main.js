@@ -220,12 +220,12 @@ class BlackoutGame {
       blackboxes: 0,
       hasBlackBox: false,
       uploadActive: false,
-      uploadTimer: 75,
+      uploadTimer: 80,
       powerRestored: false,
       wardenSpawned: false,
       wardensKilled: 0,
       extractActive: false,
-      extractTimer: missionId === 'cry_of_darkness' ? 45 : missionId === 'lost_squad' ? 60 : 65,
+      extractTimer: missionId === 'cry_of_darkness' ? 50 : missionId === 'lost_squad' ? 65 : 70,
       kills: 0,
       wave: 1,
       spawnTimer: 2.0
@@ -2546,13 +2546,21 @@ class BlackoutGame {
       this.net.refreshPublicRooms();
     });
 
-    // Clean 2-tab Main Menu Match Setup switcher (MAP & MODE | MISSION)
+    // Organized 3-tab Main Menu Match Setup switcher (MAP | MISSION | DIFFICULTY)
+    this.menuMapFilter = 'all';
     document.querySelectorAll('.setup-tab').forEach((tabBtn) => {
       tabBtn.addEventListener('click', () => {
         const target = tabBtn.dataset.setupTab;
         document.querySelectorAll('.setup-tab').forEach((b) => b.classList.toggle('active', b === tabBtn));
         document.getElementById('setup-pane-map')?.classList.toggle('active', target === 'map');
         document.getElementById('setup-pane-mission')?.classList.toggle('active', target === 'mission');
+        document.getElementById('setup-pane-diff')?.classList.toggle('active', target === 'diff');
+      });
+    });
+    document.querySelectorAll('.map-filter-btn').forEach((fBtn) => {
+      fBtn.addEventListener('click', () => {
+        this.menuMapFilter = fBtn.dataset.mapFilter || 'all';
+        this._refreshMenuUI();
       });
     });
 
@@ -2568,12 +2576,17 @@ class BlackoutGame {
       { id: 'btn-knife', label: 'KNIFE' },
       { id: 'btn-reload', label: 'RELOAD' },
       { id: 'btn-flashlight', label: 'FLASHLIGHT' },
-      { id: 'btn-ptt', label: 'TALK (PTT)' },
+      { id: 'btn-ptt', label: 'MIC / TALK' },
       { id: 'joystick-base', label: 'JOYSTICK' },
       { id: 'btn-sprint', label: 'SPRINT' },
       { id: 'btn-crouch', label: 'CROUCH' },
       { id: 'btn-heal', label: 'BANDAGE' },
-      { id: 'weapon-strip', label: 'WEAPONS' }
+      { id: 'weapon-strip', label: 'WEAPONS' },
+      { id: 'btn-hud-bag', label: 'BACKPACK' },
+      { id: 'btn-hud-scoreboard', label: 'SCOREBOARD' },
+      { id: 'btn-hud-chat', label: 'CHAT' },
+      { id: 'btn-hud-comms', label: 'RADIO COMMS' },
+      { id: 'btn-hud-pause', label: 'PAUSE / GEAR' }
     ];
     this._hudOrigPlace = new Map();
     this._hudEdSelectedId = 'btn-fire';
@@ -2624,14 +2637,15 @@ class BlackoutGame {
       const vw = Math.max(1, window.innerWidth);
       const vh = Math.max(1, window.innerHeight);
       const xPct = Math.max(4, Math.min(96, ((clientX - this._hudDrag.offX) / vw) * 100));
-      const yPct = Math.max(12, Math.min(94, ((clientY - this._hudDrag.offY) / vh) * 100));
+      const yPct = Math.max(8, Math.min(94, ((clientY - this._hudDrag.offY) / vh) * 100));
       const layout = this._ensureHudLayoutMap();
-      const cur = layout[this._hudDrag.id] || { scale: 1.0, opacity: 1.0 };
+      const cur = layout[this._hudDrag.id] || { scale: 1.0, opacity: 1.0, hidden: false };
       layout[this._hudDrag.id] = {
         x: Math.round(xPct * 10) / 10,
         y: Math.round(yPct * 10) / 10,
         scale: cur.scale ?? 1.0,
-        opacity: cur.opacity ?? 1.0
+        opacity: cur.opacity ?? 1.0,
+        hidden: Boolean(cur.hidden)
       };
       this._applySingleHudItem(this._hudDrag.id);
     };
@@ -2668,6 +2682,23 @@ class BlackoutGame {
       this._applySingleHudItem(this._hudEdSelectedId);
     });
 
+    document.getElementById('btn-hud-ed-hide')?.addEventListener('click', () => {
+      if (!this._hudEdSelectedId) return;
+      const layout = this._ensureHudLayoutMap();
+      const cur = layout[this._hudEdSelectedId] || {};
+      cur.hidden = !Boolean(cur.hidden);
+      layout[this._hudEdSelectedId] = cur;
+      this._applySingleHudItem(this._hudEdSelectedId);
+      this._selectHudEditItem(this._hudEdSelectedId);
+    });
+    document.getElementById('btn-hud-ed-show-all')?.addEventListener('click', () => {
+      const layout = this._ensureHudLayoutMap();
+      for (const k of Object.keys(layout)) {
+        if (layout[k]) layout[k].hidden = false;
+      }
+      this._applyHudLayout();
+      this._selectHudEditItem(this._hudEdSelectedId || 'btn-fire');
+    });
     document.getElementById('btn-hud-ed-reset-one')?.addEventListener('click', () => {
       if (!this._hudEdSelectedId) return;
       const layout = this._ensureHudLayoutMap();
@@ -2694,7 +2725,8 @@ class BlackoutGame {
 
   _ensureItemLayout(id) {
     const layout = this._ensureHudLayoutMap();
-    if (!layout[id]) {
+    const cur = layout[id] || {};
+    if (typeof cur.x !== 'number' || typeof cur.y !== 'number') {
       const el = document.getElementById(id);
       const r = el ? el.getBoundingClientRect() : { left: 100, top: 100, width: 50, height: 50 };
       const vw = Math.max(1, window.innerWidth);
@@ -2702,8 +2734,9 @@ class BlackoutGame {
       layout[id] = {
         x: Math.round(((r.left + r.width / 2) / vw) * 1000) / 10,
         y: Math.round(((r.top + r.height / 2) / vh) * 1000) / 10,
-        scale: 1.0,
-        opacity: 1.0
+        scale: cur.scale ?? 1.0,
+        opacity: cur.opacity ?? 1.0,
+        hidden: Boolean(cur.hidden)
       };
     }
     return layout[id];
@@ -2715,9 +2748,15 @@ class BlackoutGame {
       el.classList.toggle('hud-ed-active', el.id === id);
     });
     const meta = this._hudEditableList.find((x) => x.id === id);
+    const cfg = this._ensureHudLayoutMap()[id] || { scale: 1.0, opacity: 1.0, hidden: false };
+    const isHidden = Boolean(cfg.hidden);
     const selEl = document.getElementById('hud-ed-selected');
-    if (selEl) selEl.textContent = meta ? meta.label : id;
-    const cfg = this._ensureHudLayoutMap()[id] || { scale: 1.0, opacity: 1.0 };
+    if (selEl) selEl.textContent = (meta ? meta.label : id) + (isHidden ? ' (HIDDEN)' : '');
+    const hideBtn = document.getElementById('btn-hud-ed-hide');
+    if (hideBtn) {
+      hideBtn.textContent = isHidden ? '👁 SHOW' : '🚫 HIDE';
+      hideBtn.classList.toggle('is-hidden-state', isHidden);
+    }
     const sz = Math.round((cfg.scale ?? 1.0) * 100);
     const al = Math.round((cfg.opacity ?? 1.0) * 100);
     const sizeSl = document.getElementById('hud-ed-size');
@@ -2735,6 +2774,8 @@ class BlackoutGame {
     if (!el) return;
     const hud = document.getElementById('hud');
     const cfg = this.settings.hudLayout && this.settings.hudLayout[id];
+    const isHidden = Boolean(cfg && cfg.hidden);
+    el.classList.toggle('hud-btn-hidden', isHidden);
     if (cfg && typeof cfg.x === 'number' && typeof cfg.y === 'number') {
       if (hud && el.parentElement !== hud) hud.appendChild(el);
       const sc = Math.max(0.6, Math.min(1.6, Number(cfg.scale) || 1.0));
@@ -2747,7 +2788,7 @@ class BlackoutGame {
       el.style.margin = '0';
       el.style.transformOrigin = 'center center';
       el.style.transform = `translate(-50%, -50%) scale(${sc})`;
-      el.style.opacity = String(op);
+      el.style.opacity = isHidden ? '' : String(op);
       el.style.zIndex = '22';
       el.style.pointerEvents = 'auto';
     } else {
@@ -3516,23 +3557,38 @@ class BlackoutGame {
     document.getElementById('menu-callsign-badge').textContent = this.settings.playerName;
     const locked = this._isGuestInOnlineRoom() && this.lobbyView === 'room';
 
-    // Render 7-Map Selector (5 Sandbox + 2 NMRiH Objective Escape)
+    // Render 12-Map Selector with clean ALL / SANDBOX / NMO filter chips
     const mapBox = document.getElementById('map-selector');
+    const filter = this.menuMapFilter || 'all';
+    document.querySelectorAll('.map-filter-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mapFilter === filter);
+    });
     if (mapBox) {
       mapBox.innerHTML = '';
+      let addedSandboxHeader = false;
       let addedNmoHeader = false;
       for (const mp of MAPS) {
-        if (mp.mode === 'nmo' && !addedNmoHeader) {
+        const isNmo = mp.mode === 'nmo';
+        if (filter === 'sandbox' && isNmo) continue;
+        if (filter === 'nmo' && !isNmo) continue;
+        if (filter === 'all' && !isNmo && !addedSandboxHeader) {
+          addedSandboxHeader = true;
+          const hdr = document.createElement('div');
+          hdr.className = 'map-group-label';
+          hdr.textContent = '🌲 EXPANDED SANDBOX MAPS (348m • 51 BUILDINGS)';
+          mapBox.appendChild(hdr);
+        }
+        if (isNmo && !addedNmoHeader) {
           addedNmoHeader = true;
           const hdr = document.createElement('div');
           hdr.className = 'map-group-label';
-          hdr.textContent = '★ NMRiH OBJECTIVE ESCAPE (5-STAGE)';
+          hdr.textContent = '★ NMRiH OBJECTIVE ESCAPE (7-STAGE MARATHON)';
           mapBox.appendChild(hdr);
         }
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.disabled = locked;
-        btn.className = 'map-pill' + (mp.mode === 'nmo' ? ' nmo-pill' : '') + (mp.id === this.selectedMapId ? ' selected' : '');
+        btn.className = 'map-pill' + (isNmo ? ' nmo-pill' : '') + (mp.id === this.selectedMapId ? ' selected' : '');
         btn.innerHTML = `<div class="mp-name">${mp.name}</div><div class="mp-sub">${mp.subtitle}</div>`;
         btn.addEventListener('click', () => {
           if (this._isGuestInOnlineRoom()) return;
@@ -3735,7 +3791,6 @@ class BlackoutGame {
     document.getElementById('set-fov').value = s.fov;
     document.getElementById('val-fov').textContent = s.fov + '°';
     document.getElementById('set-invert-y').checked = s.invertY;
-    document.getElementById('set-radar').checked = s.showRadar;
     const jModeEl = document.getElementById('set-joystick-mode');
     if (jModeEl) jModeEl.value = s.joystickMode || 'floating';
     const gModeEl = document.getElementById('set-gyro-mode');
@@ -3917,7 +3972,6 @@ class BlackoutGame {
     s.adsSensitivity = parseFloat(document.getElementById('set-ads-sens').value);
     s.fov = parseInt(document.getElementById('set-fov').value, 10);
     s.invertY = document.getElementById('set-invert-y').checked;
-    s.showRadar = document.getElementById('set-radar').checked;
     const jModeEl = document.getElementById('set-joystick-mode');
     if (jModeEl) s.joystickMode = jModeEl.value || 'floating';
     const gModeEl = document.getElementById('set-gyro-mode');
@@ -3991,7 +4045,6 @@ class BlackoutGame {
 
     document.getElementById('fx-vignette').style.display = s.postFX ? 'block' : 'none';
     document.getElementById('hud-perf').style.display = s.showFps ? 'block' : 'none';
-    document.getElementById('radar-canvas').style.display = s.showRadar ? 'block' : 'none';
     this._renderCrosshairTo(document.getElementById('crosshair'), s, 0);
     this._applyHudLayout();
     this._syncJoystickModeUI();
@@ -4278,64 +4331,59 @@ class BlackoutGame {
 
     if (this.net.isHost) {
       if (isNmo) {
-        // Progressive 5-Sector NMRiH Marathon Zombies (Sector 1 active immediately; Sectors 2-5 behind 4 locked gates!)
+        // Progressive 5-Sector NMRiH Marathon Zombies (v3.8.0: 32 zombies across all 9 archetypes!)
         const nmoSpawns = [
           // Sector 1 (z: +78..+108)
           ['stalker', -14.5, 105], ['stalker', 14.5, 105], ['twitcher', -3.0, 92],
-          ['crawler', 4.0, 84],    ['stalker', -14.5, 86], ['screamer', 14.5, 86],
+          ['crawler', 4.0, 84],    ['hazmat', -14.5, 86],  ['screamer', 14.5, 86],
+          ['bloater', 0, 82],
           // Sector 2 (behind Gate 1, z: +30..+70)
-          ['stalker', -15.0, 62],  ['twitcher', 15.0, 62], ['crawler', 0, 52],
-          ['screamer', -15.0, 40], ['stalker', 15.0, 40],
+          ['stalker', -15.0, 62],  ['twitcher', 15.0, 62], ['bloater', 0, 52],
+          ['screamer', -15.0, 40], ['hazmat', 15.0, 40],   ['phantom', 2.0, 36],
           // Sector 3 (behind Gate 2, z: -18..+22)
           ['twitcher', -15.0, 14], ['screamer', 15.0, 14], ['crawler', -2.5, 2],
-          ['stalker', -15.0, -9],  ['twitcher', 15.0, -9],
+          ['bloater', -15.0, -9],  ['phantom', 15.0, -9],  ['butcher', 0, -12],
           // Sector 4 Deep Blackout (behind Gate 3, z: -70..-26)
-          ['stalker', -15.0, -33], ['twitcher', 15.0, -33], ['screamer', -15.0, -49],
-          ['crawler', 15.0, -49],  ['twitcher', -15.0, -64], ['stalker', 15.0, -64],
+          ['hazmat', -15.0, -33],  ['twitcher', 15.0, -33], ['screamer', -15.0, -49],
+          ['bloater', 15.0, -49],  ['phantom', -15.0, -64], ['butcher', 15.0, -64],
+          ['stalker', 0, -56],
           // Sector 5 Extraction Plaza (behind Gate 4, z: -116..-78)
-          ['stalker', -16.0, -86], ['screamer', 16.0, -86], ['twitcher', 0, -98]
+          ['hazmat', -16.0, -86],  ['screamer', 16.0, -86], ['phantom', 0, -98],
+          ['bloater', -12.0, -104], ['twitcher', 12.0, -104], ['stalker', 0, -90]
         ];
         for (const [ty, ex, ez] of nmoSpawns) this._spawnEnemy(ty, ex, ez);
       } else if (this.mission.id === 'twin_wardens') {
-        // 5 Wardens stalking inner, mid & far-outer 248m districts!
+        // 6 Heavy Bosses (4 Wardens + 2 Butchers) stalking inner, outer & forest outposts across 348m!
         this._spawnEnemy('warden', -26, -4);
         this._spawnEnemy('warden', 25, -24);
-        this._spawnEnemy('warden', 42, -52);
+        this._spawnEnemy('butcher', 42, -52);
         this._spawnEnemy('warden', -92, -60);
-        this._spawnEnemy('warden', 92, 60);
+        this._spawnEnemy('butcher', 92, 60);
+        this._spawnEnemy('warden', 0, -152);
         this._spawnEnemy('twitcher', -10, -12);
         this._spawnEnemy('screamer', 11, -12);
-        this._spawnEnemy('crawler', 10, 9);
-        this._spawnEnemy('stalker', -10, 9);
-        this._spawnEnemy('twitcher', 0, -24);
+        this._spawnEnemy('bloater', 10, 9);
+        this._spawnEnemy('hazmat', -10, 9);
+        this._spawnEnemy('phantom', 0, -24);
         this._spawnEnemy('screamer', -64, -18);
-        this._spawnEnemy('stalker', 64, 18);
+        this._spawnEnemy('bloater', 64, 18);
+        this._spawnEnemy('phantom', -152, 14);
+        this._spawnEnemy('hazmat', 152, -14);
       } else {
-        // 24 smart zombies lurking across inner, mid, outer & far-outer 248m blackout districts!
-        this._spawnEnemy('stalker', -10.5, -13);
-        this._spawnEnemy('twitcher', -10.8, 9.5);
-        this._spawnEnemy('crawler', 7.5, -9.5);
-        this._spawnEnemy('screamer', 11.2, -12);
-        this._spawnEnemy('stalker', 15.5, 25.5);
-        this._spawnEnemy('twitcher', 0, -24);
-        this._spawnEnemy('crawler', -18, -5);
-        this._spawnEnemy('stalker', 10.6, 9.2);
-        this._spawnEnemy('twitcher', -14.5, 25);
-        this._spawnEnemy('screamer', -27, -4);
-        this._spawnEnemy('stalker', 25, -24);
-        this._spawnEnemy('stalker', -31, 13.5);
-        this._spawnEnemy('twitcher', -40, -24);
-        this._spawnEnemy('crawler', 31, -9.5);
-        this._spawnEnemy('screamer', 40, 16.5);
-        this._spawnEnemy('stalker', -14, -44);
-        this._spawnEnemy('twitcher', -66, -24);
-        this._spawnEnemy('stalker', 66, -22);
-        this._spawnEnemy('screamer', 22, -66);
-        this._spawnEnemy('crawler', -22, 66);
-        this._spawnEnemy('stalker', -94, -54);
-        this._spawnEnemy('twitcher', 94, -54);
-        this._spawnEnemy('screamer', 94, 54);
-        this._spawnEnemy('crawler', -94, 54);
+        // 36 smart, varied zombies lurking across inner, mid, outer, far-outer & 348m forest outposts!
+        const initSpawns = [
+          ['stalker', -10.5, -13],  ['twitcher', -10.8, 9.5],  ['crawler', 7.5, -9.5],   ['screamer', 11.2, -12],
+          ['bloater', 15.5, 25.5],  ['phantom', 0, -24],       ['crawler', -18, -5],     ['hazmat', 10.6, 9.2],
+          ['twitcher', -14.5, 25],  ['screamer', -27, -4],     ['stalker', 25, -24],     ['bloater', -31, 13.5],
+          ['twitcher', -40, -24],   ['crawler', 31, -9.5],     ['phantom', 40, 16.5],    ['hazmat', -14, -44],
+          ['butcher', -66, -24],    ['stalker', 66, -22],      ['screamer', 22, -66],    ['bloater', -22, 66],
+          ['hazmat', -94, -54],     ['phantom', 94, -54],      ['screamer', 94, 54],     ['crawler', -94, 54],
+          ['bloater', 0, -96],      ['twitcher', 0, 96],       ['butcher', 96, 0],       ['phantom', -96, 0],
+          // Outer Forest & Highway Outposts (±150..±162m)
+          ['stalker', -152, -40],   ['bloater', 152, -40],     ['phantom', -152, 42],    ['hazmat', 152, 42],
+          ['butcher', -46, -152],   ['screamer', 46, -152],    ['twitcher', -46, 152],   ['bloater', 46, 152]
+        ];
+        for (const [ty, ex, ez] of initSpawns) this._spawnEnemy(ty, ex, ez);
       }
       if (!fromHost && this.net.isOnline) {
         this.net.send({
@@ -4760,33 +4808,50 @@ class BlackoutGame {
       });
     }
 
-    const m = this.mission;
-    m.kills++;
-    if (en.type === 'warden') {
-      m.wardensKilled++;
-      if (m.id === 'blackout_protocol') {
-        if (m.wardensKilled >= 2) {
-          m.stage = 3;
-          this._addFeed('TWIN WARDENS SLAIN! Reach the Radio Watchtower (NW) for extraction!', 'ok');
-        } else {
-          this._addFeed(`Warden slain (${m.wardensKilled}/2) — One more Warden still stalks the fog!`, 'warn');
+    // BLOATER TOXIC BILE RUPTURE: bursts on death & splashes nearby survivors within 4.0m!
+    if (en.type === 'bloater') {
+      const distToMe = en.pos.distanceTo(this.player.pos);
+      this.audio.playMonsterSound('bloater_pop', distToMe);
+      if (this.player.alive && distToMe <= 4.0) {
+        const splash = Math.round(16 * (1 - distToMe / 4.4));
+        if (splash > 0) {
+          this._damagePlayer(splash, false, false);
+          this.player.shake = Math.max(this.player.shake || 0, 0.42);
+          this._addFeed('☣ BLOATER RUPTURED — Toxic bile splash!', 'warn');
         }
-      } else if (m.id === 'twin_wardens') {
-        this._addFeed(`Warden eliminated (${m.wardensKilled}/5)!`, 'ok');
-        if (m.wardensKilled >= 5) { m.stage = 99; this._broadcastMissionState(); this._endMatch(true); return; }
       }
     }
-    if (m.id === 'house_sweep' && m.kills >= 45) {
+
+    const m = this.mission;
+    m.kills++;
+    if (en.type === 'warden' || en.type === 'butcher') {
+      m.wardensKilled++;
+      if (m.id === 'blackout_protocol') {
+        if (m.wardensKilled >= 3) {
+          m.stage = 3;
+          this._addFeed('ALL 3 HEAVY BOSSES SLAIN! Reach the Radio Watchtower (NW) for extraction!', 'ok');
+        } else {
+          this._addFeed(`Heavy Boss slain (${m.wardensKilled}/3) — ${3 - m.wardensKilled} still stalking the fog!`, 'warn');
+        }
+      } else if (m.id === 'twin_wardens') {
+        this._addFeed(`Heavy Boss eliminated (${m.wardensKilled}/6)!`, 'ok');
+        if (m.wardensKilled >= 6) { m.stage = 99; this._broadcastMissionState(); this._endMatch(true); return; }
+      }
+    }
+    if (m.id === 'house_sweep' && m.kills >= 60) {
       m.stage = 99; this._broadcastMissionState(); this._endMatch(true); return;
     }
-    if (m.id === 'cry_of_darkness' && m.kills >= 35 && m.stage === 0) {
+    if (m.id === 'cry_of_darkness' && m.kills >= 45 && m.stage === 0) {
       m.stage = 1;
-      this._addFeed('35 entities purged! Fight your way to the Radio Watchtower (NW) & hold extraction!', 'ok');
+      this._addFeed('45 horrors purged! Fight your way to the Radio Watchtower (NW) & hold extraction!', 'ok');
     }
-    if (m.id === 'endless_night' && m.kills >= m.wave * 12) {
+    if (m.id === 'endless_night' && m.kills >= m.wave * 15) {
       m.wave++;
-      this._addFeed(`WAVE ${m.wave} BEGINS — More horrors emerge from the 248m outer districts!`, 'warn');
+      this._addFeed(`WAVE ${m.wave} BEGINS — Fresh horrors pour out of the 348m outer woods!`, 'warn');
       if (m.wave % 2 === 0) this._spawnEnemy('warden', 0, -32);
+      else this._spawnEnemy('butcher', 24, -22);
+      this._spawnEnemy('bloater', -22, 18);
+      this._spawnEnemy('phantom', 20, 20);
     }
     this._broadcastMissionState();
     this._updateMissionHud();
@@ -4891,45 +4956,46 @@ class BlackoutGame {
     }
 
     if (p.kind === 'fuse') {
-      m.fuses = Math.min(8, m.fuses + 1);
-      if (m.fuses >= 8 && m.stage === 0) {
+      m.fuses = Math.min(10, m.fuses + 1);
+      if (m.fuses >= 10 && m.stage === 0) {
         m.stage = 1;
-        this._addFeed('All 8 Fuse Cells found! Activate the Substation Generator (South)!', 'ok');
+        this._addFeed('All 10 Fuse Cells found! Activate the Substation Generator (South)!', 'ok');
       } else {
-        this._addFeed(`Fuse Cell recovered (${m.fuses}/8)`, 'ok');
+        this._addFeed(`Fuse Cell recovered (${m.fuses}/10)`, 'ok');
       }
     } else if (p.kind === 'dogtag') {
-      m.tags = Math.min(12, m.tags + 1);
-      if (m.tags >= 12 && m.stage === 0) {
+      m.tags = Math.min(16, m.tags + 1);
+      if (m.tags >= 16 && m.stage === 0) {
         m.stage = 1;
-        this._addFeed('All 12 Dog Tags recovered! Trigger the Radio Watchtower (NW) & hold 60s!', 'ok');
+        this._addFeed('All 16 Dog Tags recovered! Trigger the Radio Watchtower (NW) & hold 65s!', 'ok');
       } else {
-        this._addFeed(`Fallen Operator Dog Tag recovered (${m.tags}/12)`, 'ok');
+        this._addFeed(`Fallen Operator Dog Tag recovered (${m.tags}/16)`, 'ok');
       }
     } else if (p.kind === 'relic') {
-      m.relics = Math.min(12, m.relics + 1);
+      m.relics = Math.min(16, m.relics + 1);
       this.audio.playMonsterSound('screech', 6);
-      this._spawnEnemy('stalker', this.player.pos.x + 8, this.player.pos.z + 6);
-      if (m.relics === 6 || m.relics === 10) {
-        this.audio.playMonsterSound('warden', 12);
-        this._spawnEnemy('warden', this.player.pos.x - 10, this.player.pos.z - 8);
-        this._addFeed(`Relic #${m.relics} shattered — A WARDEN emerged from the fog!`, 'warn');
+      this._spawnEnemy(m.relics % 2 === 0 ? 'phantom' : 'bloater', this.player.pos.x + 8, this.player.pos.z + 6);
+      if (m.relics === 5 || m.relics === 10 || m.relics === 14) {
+        const bossType = m.relics === 5 ? 'butcher' : 'warden';
+        this.audio.playMonsterSound(bossType, 12);
+        this._spawnEnemy(bossType, this.player.pos.x - 10, this.player.pos.z - 8);
+        this._addFeed(`Relic #${m.relics} shattered — A ${bossType.toUpperCase()} emerged from the fog!`, 'warn');
       }
-      if (m.relics >= 12) {
+      if (m.relics >= 16) {
         m.stage = 99;
         this._broadcastMissionState();
         this._endMatch(true);
         return;
       }
-      this._addFeed(`Cursed Relic shattered (${m.relics}/12) — Something heard that!`, 'warn');
+      this._addFeed(`Cursed Relic shattered (${m.relics}/16) — Something heard that!`, 'warn');
     } else if (p.kind === 'blackbox') {
-      m.blackboxes = Math.min(3, (m.blackboxes || 0) + 1);
-      if (m.blackboxes >= 3) {
+      m.blackboxes = Math.min(4, (m.blackboxes || 0) + 1);
+      if (m.blackboxes >= 4) {
         m.hasBlackBox = true;
         m.stage = 1;
-        this._addFeed('All 3 Black-Box Drives recovered! Carry them to the Clinic Terminal (NE)!', 'ok');
+        this._addFeed('All 4 Black-Box Drives recovered! Carry them to the Clinic Terminal (NE)!', 'ok');
       } else {
-        this._addFeed(`Black-Box Drive recovered (${m.blackboxes}/3) — Check far-outer corners!`, 'ok');
+        this._addFeed(`Black-Box Drive recovered (${m.blackboxes}/4) — Check outer woods & perimeter!`, 'ok');
       }
     }
     this._broadcastMissionState();
@@ -4954,7 +5020,7 @@ class BlackoutGame {
           if (this.net.isOnline) this.net.send({ t: 'nmo_gate', gateId: 'nmo_gate_1', sfx: cfg.gate1Sfx });
           this._addFeed(`${cfg.gate1Name} OPENED! Sector 2 breached — scavenge ${cfg.partsNeeded}× ${cfg.partName}!`, 'ok');
           this._spawnEnemy('twitcher', -3.0, 62);
-          this._spawnEnemy('stalker', 3.5, 56);
+          this._spawnEnemy('bloater', 3.5, 56);
           this._alertEnemiesBySound(new THREE.Vector3(0, 0, 74), 38, 'gate');
           this._broadcastMissionState();
           this._updateMissionHud();
@@ -4978,8 +5044,8 @@ class BlackoutGame {
           if (this.net.isOnline) this.net.send({ t: 'nmo_gate', gateId: 'nmo_gate_2', sfx: cfg.gate2Sfx });
           this._addFeed(`POWER RESTORED! ${cfg.gate2Name} opened — find ${cfg.tool2Name} in Sector 3!`, 'ok');
           this._spawnEnemy('screamer', 0, 14);
-          this._spawnEnemy('twitcher', -4.0, 8);
-          this._spawnEnemy('crawler', 4.0, 10);
+          this._spawnEnemy('phantom', -4.0, 8);
+          this._spawnEnemy('hazmat', 4.0, 10);
           this._alertEnemiesBySound(new THREE.Vector3(6.8, 0, 50.5), 46, 'gen');
           this._broadcastMissionState();
           this._updateMissionHud();
@@ -4997,11 +5063,11 @@ class BlackoutGame {
           this.world.openNmoGate('nmo_gate_3');
           this._playNmoGateSfx(cfg.gate3Sfx);
           if (this.net.isOnline) this.net.send({ t: 'nmo_gate', gateId: 'nmo_gate_3', sfx: cfg.gate3Sfx });
-          this.audio.playMonsterSound('warden', 12);
+          this.audio.playMonsterSound('butcher', 12);
           this._addFeed(`${cfg.gate3Name} BREACHED! Sector 4 ambush — scavenge ${cfg.breachPartsNeeded}× ${cfg.breachPartName}!`, 'warn');
-          this._spawnEnemy('warden', 0, -40);
-          this._spawnEnemy('twitcher', -5.0, -34);
-          this._spawnEnemy('screamer', 5.0, -36);
+          this._spawnEnemy('butcher', 0, -40);
+          this._spawnEnemy('bloater', -5.0, -34);
+          this._spawnEnemy('phantom', 5.0, -36);
           this._alertEnemiesBySound(new THREE.Vector3(0, 0, -22), 50, 'breach');
           this._broadcastMissionState();
           this._updateMissionHud();
@@ -5021,8 +5087,8 @@ class BlackoutGame {
           this._playNmoGateSfx(cfg.gate4Sfx);
           if (this.net.isOnline) this.net.send({ t: 'nmo_gate', gateId: 'nmo_gate_4', sfx: cfg.gate4Sfx });
           this._addFeed(`${cfg.gate4Name} DESTROYED! Push into Sector 5 & trigger ${cfg.extractName}!`, 'ok');
-          this._spawnEnemy('twitcher', -5.0, -86);
-          this._spawnEnemy('screamer', 5.0, -88);
+          this._spawnEnemy('hazmat', -5.0, -86);
+          this._spawnEnemy('phantom', 5.0, -88);
           this._alertEnemiesBySound(new THREE.Vector3(0, 0, -74), 52, 'breach');
           this._broadcastMissionState();
           this._updateMissionHud();
@@ -5036,11 +5102,12 @@ class BlackoutGame {
           this.audio.playRadioStatic();
           this.audio.playMonsterSound('warden', 12);
           this._addFeed(`EXTRACTION SIGNALED! ${cfg.extractHoldText} (${Math.ceil(m.extractTimer)}s)`, 'warn');
-          // Final NMRiH Extraction Marathon Holdout: Double Wardens + blackout swarm!
+          // Final NMRiH Extraction Marathon Holdout: Double Wardens + Butcher + blackout swarm!
           this._spawnEnemy('warden', -5.0, -82);
           this._spawnEnemy('warden',  5.0, -84);
-          this._spawnEnemy('twitcher', -10, -90);
-          this._spawnEnemy('screamer',  10, -90);
+          this._spawnEnemy('butcher', 0, -88);
+          this._spawnEnemy('bloater', -10, -90);
+          this._spawnEnemy('phantom',  10, -90);
           this._alertEnemiesBySound(new THREE.Vector3(0, 0, -108), 75, 'extract');
           this._broadcastMissionState();
           this._updateMissionHud();
@@ -5050,8 +5117,8 @@ class BlackoutGame {
     }
 
     if (targetId === 'generator') {
-      if (m.id === 'blackout_protocol' && m.fuses < 8) {
-        this._addFeed(`Need 8 Fuse Cells first (${m.fuses}/8)`, 'warn');
+      if (m.id === 'blackout_protocol' && m.fuses < 10) {
+        this._addFeed(`Need 10 Fuse Cells first (${m.fuses}/10)`, 'warn');
         return;
       }
       if (!m.powerRestored) {
@@ -5060,12 +5127,13 @@ class BlackoutGame {
         this.audio.playGeneratorStart();
         if (m.id === 'blackout_protocol') {
           m.stage = 2;
-          this._addFeed('Emergency lights sparked on! TWIN WARDENS awakened across Hollow Chapel & Outer NE!', 'warn');
+          this._addFeed('Emergency lights sparked on! TWIN WARDENS & THE BUTCHER awakened in the fog!', 'warn');
           if (!m.wardenSpawned) {
             m.wardenSpawned = true;
             this._spawnEnemy('warden', 27, -26);
             this._spawnEnemy('warden', -26, -64);
-            this._spawnEnemy('stalker', 18, -20);
+            this._spawnEnemy('butcher', 0, -44);
+            this._spawnEnemy('phantom', 18, -20);
           }
         }
         this._broadcastMissionState();
@@ -5073,29 +5141,30 @@ class BlackoutGame {
       }
     } else if (targetId === 'clinic_term' && m.id === 'black_box') {
       if (!m.hasBlackBox) {
-        this._addFeed(`Retrieve all 3 Black-Box Drives from the far-outer corners first (${m.blackboxes || 0}/3)!`, 'warn');
+        this._addFeed(`Retrieve all 4 Black-Box Drives from the outer districts first (${m.blackboxes || 0}/4)!`, 'warn');
         return;
       }
       if (!m.uploadActive) {
         m.uploadActive = true;
         m.stage = 2;
-        m.uploadTimer = 75;
+        m.uploadTimer = 80;
         this.audio.playRadioStatic();
         this.audio.playMonsterSound('warden', 12);
         this._spawnEnemy('warden', 0, -28);
-        this._addFeed('UPLOADING 3 BLACK-BOX DRIVES! Defend the Clinic for 75 seconds!', 'warn');
+        this._spawnEnemy('butcher', 16, -24);
+        this._addFeed('UPLOADING 4 BLACK-BOX DRIVES! Defend the Clinic for 80 seconds!', 'warn');
         this._broadcastMissionState();
         this._updateMissionHud();
       }
     } else if (targetId === 'radio') {
       if (m.id === 'blackout_protocol' && m.stage < 3) {
-        this._addFeed(`Slay Twin Wardens (${m.wardensKilled}/2) before calling extraction!`, 'warn'); return;
+        this._addFeed(`Slay Heavy Bosses (${m.wardensKilled}/3) before calling extraction!`, 'warn'); return;
       }
-      if (m.id === 'lost_squad' && m.tags < 12) {
-        this._addFeed(`Recover all 12 Dog Tags first (${m.tags}/12)!`, 'warn'); return;
+      if (m.id === 'lost_squad' && m.tags < 16) {
+        this._addFeed(`Recover all 16 Dog Tags first (${m.tags}/16)!`, 'warn'); return;
       }
-      if (m.id === 'cry_of_darkness' && m.kills < 35) {
-        this._addFeed(`Eliminate 35 entities first (${m.kills}/35)!`, 'warn'); return;
+      if (m.id === 'cry_of_darkness' && m.kills < 45) {
+        this._addFeed(`Eliminate 45 entities first (${m.kills}/45)!`, 'warn'); return;
       }
       if (!m.extractActive) {
         m.extractActive = true;
@@ -5301,54 +5370,54 @@ class BlackoutGame {
 
     if (m.id === 'blackout_protocol') {
       if (m.stage === 0) {
-        titleEl.textContent = `CH.1: FIND 8 FUSE CELLS (${m.fuses}/8)`;
-        subEl.textContent = 'Search inner, mid & far-outer 248m districts & scavenge heavier guns';
+        titleEl.textContent = `CH.1: FIND 10 FUSE CELLS (${m.fuses}/10)`;
+        subEl.textContent = 'Search all 51 buildings across 348m & outer woods for fuses and heavy guns';
       } else if (m.stage === 1) {
         titleEl.textContent = 'CH.1: RESTART SUBSTATION GENERATOR (SOUTH)';
         subEl.textContent = 'Head down the narrow south lane to restore emergency lights';
       } else if (m.stage === 2) {
-        titleEl.textContent = `CH.1: SLAY TWIN WARDENS (${m.wardensKilled}/2)`;
-        subEl.textContent = 'Eliminate both Wardens awakened in Chapel & Outer North!';
+        titleEl.textContent = `CH.1: SLAY HEAVY BOSSES (${m.wardensKilled}/3)`;
+        subEl.textContent = 'Eliminate Twin Wardens & The Butcher awakened across the fog!';
       } else if (m.stage === 3) {
         titleEl.textContent = m.extractActive ? `HOLD EXTRACTION — ${Math.ceil(m.extractTimer)}s` : 'CH.1: ACTIVATE RADIO TOWER (NW)';
-        subEl.textContent = m.extractActive ? 'Survive the 65s marathon blackout horde at the tower!' : 'Trigger the distress beacon under the blinking red tower';
+        subEl.textContent = m.extractActive ? 'Survive the 70s marathon blackout horde at the tower!' : 'Trigger the distress beacon under the blinking red tower';
       }
     } else if (m.id === 'lost_squad') {
       if (m.stage === 0) {
-        titleEl.textContent = `CH.2: RECOVER DOG TAGS (${m.tags}/12)`;
-        subEl.textContent = 'Explore all 33 buildings across 248m for Alpha & Bravo Squad';
+        titleEl.textContent = `CH.2: RECOVER DOG TAGS (${m.tags}/16)`;
+        subEl.textContent = 'Explore 51 dark buildings across 348m for Alpha, Bravo & Charlie Squad';
       } else {
         titleEl.textContent = m.extractActive ? `ESCAPE COUNTDOWN — ${Math.ceil(m.extractTimer)}s` : 'CH.2: TRIGGER RADIO TOWER (NW)';
-        subEl.textContent = 'Hold the Radio Tower until extraction arrives!';
+        subEl.textContent = 'Hold the Radio Tower for 65s until extraction arrives!';
       }
     } else if (m.id === 'cursed_totems') {
-      titleEl.textContent = `CH.3: DESTROY CURSED RELICS (${m.relics}/12)`;
-      subEl.textContent = 'Find glowing crimson relics across 248m — expect Warden ambushes!';
+      titleEl.textContent = `CH.3: DESTROY CURSED RELICS (${m.relics}/16)`;
+      subEl.textContent = 'Shatter 16 crimson relics across 348m — expect Butcher & Warden ambushes!';
     } else if (m.id === 'black_box') {
       if (m.stage === 0) {
-        titleEl.textContent = `CH.4: RECOVER BLACK-BOX DRIVES (${m.blackboxes || 0}/3)`;
-        subEl.textContent = 'Push into the far-outer NW, NE & SE corners to recover all 3 drives';
+        titleEl.textContent = `CH.4: RECOVER BLACK-BOX DRIVES (${m.blackboxes || 0}/4)`;
+        subEl.textContent = 'Push into outer woods & perimeter buildings to recover all 4 drives';
       } else if (m.stage === 1) {
         titleEl.textContent = 'CH.4: UPLOAD AT CLINIC TERMINAL (NE)';
-        subEl.textContent = 'Bring all 3 drives to the glowing green terminal inside the Clinic';
+        subEl.textContent = 'Bring all 4 drives to the glowing green terminal inside the Clinic';
       } else {
         titleEl.textContent = `UPLOADING DATA — ${Math.ceil(m.uploadTimer)}s`;
-        subEl.textContent = 'Hold the narrow clinic hallways for 75s until upload finishes!';
+        subEl.textContent = 'Hold the narrow clinic hallways for 80s until upload finishes!';
       }
     } else if (m.id === 'house_sweep') {
-      titleEl.textContent = `CH.5: DISTRICT PURGE (${m.kills}/45)`;
-      subEl.textContent = 'Clear Stalkers, Crawlers & Screamers across 33 dark buildings';
+      titleEl.textContent = `CH.5: DISTRICT PURGE (${m.kills}/60)`;
+      subEl.textContent = 'Clear 60 horrors (Bloaters, Phantoms, Hazmats & Butchers) across 51 buildings';
     } else if (m.id === 'twin_wardens') {
-      titleEl.textContent = `CH.6: HUNT 5 WARDENS (${m.wardensKilled}/5)`;
-      subEl.textContent = 'Scavenge SCAR-H, M82A1 .50 Cal & M249 SAW across 248m to slay all 5 bosses';
+      titleEl.textContent = `CH.6: HUNT 6 HEAVY BOSSES (${m.wardensKilled}/6)`;
+      subEl.textContent = 'Scavenge M60E4, SCAR-H & M82A1 .50 Cal across 348m to slay 4 Wardens & 2 Butchers';
     } else if (m.id === 'cry_of_darkness') {
       titleEl.textContent = m.stage === 0
-        ? `CH.7: SURVIVE & PURGE (${m.kills}/35)`
+        ? `CH.7: SURVIVE & PURGE (${m.kills}/45)`
         : (m.extractActive ? `HOLD EXTRACTION — ${Math.ceil(m.extractTimer)}s` : 'CH.7: TRIGGER RADIO TOWER (NW)');
-      subEl.textContent = 'Extreme Cry of Fear darkness — listen closely for footsteps!';
+      subEl.textContent = 'Extreme nightmare blackout — listen closely for Phantoms & whispers!';
     } else {
       titleEl.textContent = `CH.8: ENDLESS NIGHT — WAVE ${m.wave}`;
-      subEl.textContent = `Hostiles Eliminated: ${m.kills}`;
+      subEl.textContent = `Hostiles Eliminated: ${m.kills} • 9 Infected Archetypes`;
     }
   }
 
@@ -6264,16 +6333,16 @@ class BlackoutGame {
         }
       }
 
-      // Difficulty-scaled horde density & spawn pacing!
+      // Difficulty-scaled horde density & spawn pacing (v3.8.0: bigger swarms + 9 zombie types!)
       const highPressure = m.extractActive || m.uploadActive || m.id === 'cry_of_darkness';
-      const baseMax = highPressure ? 17 : m.id === 'endless_night' ? Math.min(20, 11 + m.wave * 2) : 14;
-      const maxAlive = Math.max(8, Math.min(24, baseMax + (diff.maxAliveDelta || 0)));
+      const baseMax = highPressure ? 26 : m.id === 'endless_night' ? Math.min(28, 16 + m.wave * 2) : 21;
+      const maxAlive = Math.max(12, Math.min(32, baseMax + (diff.maxAliveDelta || 0)));
       m.spawnTimer -= dt;
       if (m.spawnTimer <= 0 && aliveCount < maxAlive) {
-        m.spawnTimer = (highPressure ? 2.1 : 3.5) * (diff.spawnDelayMult || 1.0);
-        const bound = Math.max(41, (this.world.worldRadius || 124) - 4);
+        m.spawnTimer = (highPressure ? 1.65 : 2.65) * (diff.spawnDelayMult || 1.0);
+        const bound = Math.max(41, (this.world.worldRadius || 174) - 5);
         const ang = Math.random() * Math.PI * 2;
-        const dist = 16 + Math.random() * 16;
+        const dist = 16 + Math.random() * 18;
         let sx = Math.max(-bound, Math.min(bound, this.player.pos.x + Math.cos(ang) * dist));
         let sz = Math.max(-bound, Math.min(bound, this.player.pos.z + Math.sin(ang) * dist));
         if (this.world.isNmoMap) {
@@ -6283,8 +6352,15 @@ class BlackoutGame {
           sz = Math.max(minZ, Math.min(118, sz));
         }
         const r = Math.random();
-        const rb = diff.runnerBias ?? 0.28;
-        const type = r < rb ? 'twitcher' : r < rb + 0.24 ? 'crawler' : r < rb + 0.44 ? 'screamer' : 'stalker';
+        const rb = Math.min(0.32, diff.runnerBias ?? 0.24);
+        let type = 'stalker';
+        if (r < rb * 0.65) type = 'twitcher';
+        else if (r < rb) type = 'phantom';
+        else if (r < rb + 0.14) type = 'crawler';
+        else if (r < rb + 0.26) type = 'screamer';
+        else if (r < rb + 0.39) type = 'bloater';
+        else if (r < rb + 0.50) type = 'hazmat';
+        else if (r < rb + 0.58) type = 'butcher';
         this._spawnEnemy(type, sx, sz);
       }
 
@@ -6605,9 +6681,16 @@ class BlackoutGame {
           this._separateFromBodies(en.pos, ENEMY_RADIUS, targets.map((t) => ({ pos: t.pos, alive: true, radius: PLAYER_RADIUS })));
 
           en.growlTimer -= dt;
-          if (en.growlTimer <= 0 && bestDist < 19) {
-            en.growlTimer = 4.2 + Math.random() * 4.5;
-            this.audio.playMonsterSound(en.type === 'warden' ? 'warden' : en.type === 'crawler' ? 'screech' : 'growl', en.pos.distanceTo(this.player.pos));
+          if (en.growlTimer <= 0 && bestDist < 22) {
+            en.growlTimer = 3.8 + Math.random() * 4.2;
+            const sfxKind =
+              en.type === 'warden' ? 'warden' :
+              en.type === 'bloater' ? 'bloater' :
+              en.type === 'butcher' ? 'butcher' :
+              en.type === 'phantom' ? 'phantom' :
+              en.type === 'hazmat' ? 'hazmat' :
+              (en.type === 'crawler' || en.type === 'screamer') ? 'screech' : 'growl';
+            this.audio.playMonsterSound(sfxKind, en.pos.distanceTo(this.player.pos));
           }
         }
       }
@@ -6618,6 +6701,40 @@ class BlackoutGame {
           en.pos.x += (en.targetPos.x - en.pos.x) * netK;
           en.pos.z += (en.targetPos.z - en.pos.z) * netK;
         }
+      }
+    }
+
+    // HORROR ATMOSPHERE DIRECTOR: distant whispers/iron slams, low-HP/close-boss heartbeat & ambush stingers!
+    if (this.player.alive) {
+      this._horrorWhisperTimer = (this._horrorWhisperTimer ?? 10) - dt;
+      this._heartbeatTimer = (this._heartbeatTimer ?? 0.5) - dt;
+      this._ambushStingerCd = Math.max(0, (this._ambushStingerCd || 0) - dt);
+      if (this._horrorWhisperTimer <= 0) {
+        this._horrorWhisperTimer = 13 + Math.random() * 14;
+        const r = Math.random();
+        this.audio.playHorrorStinger(r < 0.48 ? 'whisper' : r < 0.80 ? 'slam' : 'sting');
+      }
+      let nearestTerror = 999;
+      let ambushNear = false;
+      for (const en of this.enemies.values()) {
+        if (!en.alive) continue;
+        const d = en.pos.distanceTo(this.player.pos);
+        if (en.type === 'warden' || en.type === 'butcher' || en.type === 'phantom') {
+          if (d < nearestTerror) nearestTerror = d;
+          if (d < 8.0 && (en.type === 'phantom' || en.type === 'butcher')) ambushNear = true;
+        }
+      }
+      if (ambushNear && this._ambushStingerCd <= 0) {
+        this._ambushStingerCd = 15;
+        this.audio.playHorrorStinger('sting');
+        this.player.shake = Math.max(this.player.shake || 0, 0.22);
+      }
+      const hpPanic = this.player.hp < 38 ? (38 - this.player.hp) / 38 : 0;
+      const bossPanic = nearestTerror < 13 ? (13 - nearestTerror) / 13 : 0;
+      const terror = Math.max(hpPanic, bossPanic * 0.85);
+      if (terror > 0.15 && this._heartbeatTimer <= 0) {
+        this._heartbeatTimer = Math.max(0.42, 1.05 - terror * 0.55);
+        this.audio.playHeartbeat(0.45 + terror * 0.55);
       }
     }
 
@@ -6966,7 +7083,6 @@ class BlackoutGame {
         chEl: document.getElementById('crosshair'),
         sqEl: document.getElementById('hud-squad-list'),
         slowTimer: 0,
-        radarTimer: 0,
         lastPerf: '', lastHp: -1, lastStam: -1, lastHeal: '', lastWpn: '', lastMag: '', lastRes: '',
         lastReload: null, lastScoped: null, lastBleed: null, lastInf: null, lastSquadHtml: '',
         lastChKey: '', lastChOp: ''
@@ -6974,7 +7090,6 @@ class BlackoutGame {
     }
     const hc = this._hudCache;
     hc.slowTimer += dt;
-    hc.radarTimer += dt;
 
     // Fast-path smooth visual bars (only mutate style/text when values visibly change)
     const hpRounded = Math.ceil(Math.max(0, this.player.hp));
@@ -7088,113 +7203,6 @@ class BlackoutGame {
         this._updateMissionHud();
       }
     }
-
-    // Throttle 2D Radar canvas redraws to ~12 Hz (smooth to the human eye, 5x less 2D canvas GPU upload!)
-    if (this.settings.showRadar && hc.radarTimer >= 0.083) {
-      hc.radarTimer = 0;
-      this._drawRadar();
-    }
-  }
-
-  _drawRadar() {
-    const c = document.getElementById('radar-canvas');
-    const ctx = c.getContext('2d');
-    const W = c.width, H = c.height, cx = W / 2, cy = H / 2, scale = 1.02;
-
-    ctx.clearRect(0, 0, W, H);
-    ctx.strokeStyle = 'rgba(120, 175, 220, 0.2)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(cx, cy, W * 0.28, 0, Math.PI * 2);
-    ctx.arc(cx, cy, W * 0.46, 0, Math.PI * 2);
-    ctx.stroke();
-
-    const toRadar = (wx, wz) => {
-      const dx = wx - this.player.pos.x, dz = wz - this.player.pos.z;
-      const cos = Math.cos(this.player.yaw), sin = Math.sin(this.player.yaw);
-      return [cx + (dx * cos - dz * sin) * scale, cy + (dx * sin + dz * cos) * scale];
-    };
-
-    for (const h of this.world.houses) {
-      const [rx, ry] = toRadar(h.x, h.z);
-      if (Math.hypot(rx - cx, ry - cy) > W * 0.48) continue;
-      ctx.fillStyle = h.hasLight ? 'rgba(230, 168, 58, 0.42)' : 'rgba(95, 115, 135, 0.36)';
-      ctx.fillRect(rx - 5, ry - 4, 10, 8);
-    }
-
-    // NMRiH Objective sector gate barriers (red = locked, green = breached/open)
-    if (this.world.isNmoMap && this.world.nmoGates) {
-      for (const gate of Object.values(this.world.nmoGates)) {
-        const [gx1, gy1] = toRadar(-12, gate.z);
-        const [gx2, gy2] = toRadar(12, gate.z);
-        if (Math.hypot((gx1 + gx2) * 0.5 - cx, (gy1 + gy2) * 0.5 - cy) > W * 0.52) continue;
-        ctx.strokeStyle = gate.opened ? 'rgba(67, 197, 123, 0.65)' : 'rgba(255, 78, 78, 0.92)';
-        ctx.lineWidth = gate.opened ? 1.8 : 2.8;
-        ctx.beginPath();
-        ctx.moveTo(gx1, gy1);
-        ctx.lineTo(gx2, gy2);
-        ctx.stroke();
-      }
-    }
-
-    // Dynamic Objective Marker across all 8 missions + NMRiH Objective maps!
-    let objPos = null;
-    const m = this.mission;
-    if (m.isNmo && m.nmo) {
-      objPos = this._getCurrentNmoObjectiveTarget()?.pos || null;
-    } else if (m.id === 'blackout_protocol') {
-      if (m.stage === 0) objPos = this.world.pickups.find((p) => p.active && p.kind === 'fuse' && !p.collected)?.pos;
-      else if (m.stage === 1) objPos = this.world.interactables.find((x) => x.id === 'generator')?.pos;
-      else if (m.stage === 2) objPos = new THREE.Vector3(27.5, 0, -27);
-      else if (m.stage === 3) objPos = this.world.interactables.find((x) => x.id === 'radio')?.pos;
-    } else if (m.id === 'lost_squad') {
-      objPos = m.stage === 0
-        ? this.world.pickups.find((p) => p.active && p.kind === 'dogtag' && !p.collected)?.pos
-        : this.world.interactables.find((x) => x.id === 'radio')?.pos;
-    } else if (m.id === 'cursed_totems') {
-      objPos = this.world.pickups.find((p) => p.active && p.kind === 'relic' && !p.collected)?.pos;
-    } else if (m.id === 'black_box') {
-      objPos = m.stage === 0
-        ? this.world.pickups.find((p) => p.active && p.kind === 'blackbox' && !p.collected)?.pos
-        : this.world.interactables.find((x) => x.id === 'clinic_term')?.pos;
-    } else if (m.id === 'cry_of_darkness' && m.stage === 1) {
-      objPos = this.world.interactables.find((x) => x.id === 'radio')?.pos;
-    }
-
-    if (objPos) {
-      let [ox, oy] = toRadar(objPos.x, objPos.z);
-      const od = Math.hypot(ox - cx, oy - cy);
-      if (od > W * 0.44) { ox = cx + ((ox - cx) / od) * W * 0.44; oy = cy + ((oy - cy) / od) * W * 0.44; }
-      ctx.fillStyle = m.isNmo ? '#ffb84d' : '#ffd54f';
-      ctx.beginPath(); ctx.arc(ox, oy, m.isNmo ? 4.3 : 3.8, 0, Math.PI * 2); ctx.fill();
-    }
-
-    for (const mate of [...this.remotePlayers.values(), ...this.aiBots]) {
-      if (!mate.alive) continue;
-      const [mx, my] = toRadar(mate.pos.x, mate.pos.z);
-      if (Math.hypot(mx - cx, my - cy) > W * 0.47) continue;
-      if (mate.flashlightOn) {
-        const relYaw = -(mate.yaw - this.player.yaw) - Math.PI / 2;
-        ctx.fillStyle = 'rgba(255, 240, 190, 0.34)';
-        ctx.beginPath(); ctx.moveTo(mx, my); ctx.arc(mx, my, 12, relYaw - 0.32, relYaw + 0.32); ctx.closePath(); ctx.fill();
-      }
-      ctx.fillStyle = '#4fc3f7';
-      ctx.beginPath(); ctx.arc(mx, my, 3.2, 0, Math.PI * 2); ctx.fill();
-    }
-
-    ctx.fillStyle = '#ff4242';
-    for (const en of this.enemies.values()) {
-      if (!en.alive || en.pos.distanceTo(this.player.pos) > 18) continue;
-      const [ex, ey] = toRadar(en.pos.x, en.pos.z);
-      ctx.beginPath(); ctx.arc(ex, ey, en.type === 'warden' ? 4.2 : 2.4, 0, Math.PI * 2); ctx.fill();
-    }
-
-    if (this.weapons.flashlightOn) {
-      ctx.fillStyle = 'rgba(255, 248, 210, 0.24)';
-      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, 18, -Math.PI / 2 - 0.36, -Math.PI / 2 + 0.36); ctx.closePath(); ctx.fill();
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.moveTo(cx, cy - 5); ctx.lineTo(cx - 3.5, cy + 4); ctx.lineTo(cx + 3.5, cy + 4); ctx.closePath(); ctx.fill();
   }
 }
 

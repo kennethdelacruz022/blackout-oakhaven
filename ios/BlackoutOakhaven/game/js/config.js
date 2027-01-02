@@ -1,6 +1,6 @@
 // BLACKOUT: OAKHAVEN — Core Configuration, Weapons, Graphics Presets & 8 Cry of Fear Missions
 
-export const GAME_VERSION = '3.7.2';
+export const GAME_VERSION = '3.8.0';
 export const MAX_PLAYERS = 4;
 
 export const BACKPACK_LEVELS = {
@@ -11,8 +11,8 @@ export const BACKPACK_LEVELS = {
 };
 
 export function getWeaponBagSlots(weaponId) {
-  const heavy4 = { m249: 1, rpk: 1, sniper: 1, barrett: 1 };
-  const med3   = { shotgun: 1, spas12: 1, aa12: 1, rifle: 1, m4a1: 1, scar: 1 };
+  const heavy4 = { m249: 1, rpk: 1, m60: 1, sniper: 1, barrett: 1 };
+  const med3   = { shotgun: 1, spas12: 1, aa12: 1, doublebarrel: 1, rifle: 1, m4a1: 1, scar: 1, aks74u: 1, aug: 1, mk14: 1 };
   const sm2    = { fireaxe: 1, deagle: 1, revolver: 1, smg: 1, ump45: 1, vector: 1, mp7: 1, p90: 1 };
   if (heavy4[weaponId]) return 4;
   if (med3[weaponId]) return 3;
@@ -517,64 +517,196 @@ export const WEAPONS = {
     adsFov: 50,
     sound: 'rpk',
     desc: 'Heavy-barrel 75-round drum LMG. Sustained high-caliber firepower for deep sectors.'
+  },
+  usp45: {
+    id: 'usp45',
+    name: 'HK USP .45 Tactical',
+    shortName: 'USP .45',
+    slot: 22,
+    type: 'gun',
+    damage: 44,
+    range: 56,
+    fireRate: 0.21,
+    magSize: 12,
+    reserveMax: 96,
+    startReserve: 48,
+    reloadTime: 1.55,
+    spread: 0.016,
+    adsSpread: 0.004,
+    recoil: 0.032,
+    pellets: 1,
+    auto: false,
+    adsFov: 56,
+    sound: 'usp45',
+    desc: 'Suppressed .45 ACP tactical pistol with crisp stopping power and ultra-low recoil.'
+  },
+  doublebarrel: {
+    id: 'doublebarrel',
+    name: 'Coach 12G Double-Barrel',
+    shortName: 'COACH 12G',
+    slot: 23,
+    type: 'gun',
+    damage: 34,
+    range: 25,
+    fireRate: 0.22,
+    magSize: 2,
+    reserveMax: 44,
+    startReserve: 20,
+    reloadTime: 1.85,
+    spread: 0.088,
+    adsSpread: 0.056,
+    recoil: 0.095,
+    pellets: 10,
+    auto: false,
+    adsFov: 58,
+    sound: 'doublebarrel',
+    desc: 'Classic survival-horror break-action twin 12-gauge. Obliterates Bloaters & Butchers up close.'
+  },
+  aks74u: {
+    id: 'aks74u',
+    name: 'AKS-74U Krinkov',
+    shortName: 'AKS-74U',
+    slot: 24,
+    type: 'gun',
+    damage: 42,
+    range: 72,
+    fireRate: 0.092,
+    magSize: 30,
+    reserveMax: 180,
+    startReserve: 90,
+    reloadTime: 2.05,
+    spread: 0.028,
+    adsSpread: 0.010,
+    recoil: 0.036,
+    pellets: 1,
+    auto: true,
+    adsFov: 51,
+    sound: 'aks74u',
+    desc: 'Compact folding-stock 5.45mm carbine with fast handling for tight house & tunnel sweeps.'
+  },
+  aug: {
+    id: 'aug',
+    name: 'Steyr AUG A3 Bullpup',
+    shortName: 'AUG A3',
+    slot: 25,
+    type: 'gun',
+    damage: 48,
+    range: 92,
+    fireRate: 0.095,
+    magSize: 36,
+    reserveMax: 180,
+    startReserve: 108,
+    reloadTime: 2.25,
+    spread: 0.022,
+    adsSpread: 0.006,
+    recoil: 0.031,
+    pellets: 1,
+    auto: true,
+    adsFov: 44,
+    sound: 'aug',
+    desc: 'Bullpup 5.56mm tactical rifle with integrated 1.8x optic for surgical mid-range headshots.'
+  },
+  mk14: {
+    id: 'mk14',
+    name: 'Mk 14 EBR 7.62 DMR',
+    shortName: 'MK14 EBR',
+    slot: 26,
+    type: 'gun',
+    damage: 94,
+    range: 130,
+    fireRate: 0.25,
+    magSize: 20,
+    reserveMax: 100,
+    startReserve: 60,
+    reloadTime: 2.45,
+    spread: 0.018,
+    adsSpread: 0.0025,
+    recoil: 0.056,
+    pellets: 1,
+    auto: false,
+    adsFov: 36,
+    sound: 'mk14',
+    desc: 'Semi-auto 7.62 NATO battle marksman rifle. Punches clean through Armored Butchers & Hazmats.'
+  },
+  m60: {
+    id: 'm60',
+    name: 'M60E4 Heavy Machine Gun',
+    shortName: 'M60E4',
+    slot: 27,
+    type: 'gun',
+    damage: 62,
+    range: 104,
+    fireRate: 0.108,
+    magSize: 100,
+    reserveMax: 300,
+    startReserve: 200,
+    reloadTime: 3.55,
+    spread: 0.036,
+    adsSpread: 0.013,
+    recoil: 0.052,
+    pellets: 1,
+    auto: true,
+    adsFov: 50,
+    sound: 'm60',
+    desc: '100-round 7.62mm NATO belt-fed beast. Mows down massive blackout hordes & Wardens.'
   }
 };
 
 export const WEAPON_ORDER = [
-  'knife', 'machete', 'fireaxe', 'pistol', 'glock19', 'deagle', 'revolver',
-  'shotgun', 'spas12', 'aa12', 'smg', 'mp7', 'ump45', 'vector', 'p90',
-  'rifle', 'm4a1', 'scar', 'rpk', 'm249', 'sniper', 'barrett'
+  'knife', 'machete', 'fireaxe', 'pistol', 'glock19', 'usp45', 'deagle', 'revolver',
+  'shotgun', 'doublebarrel', 'spas12', 'aa12', 'smg', 'mp7', 'ump45', 'vector', 'p90',
+  'aks74u', 'rifle', 'm4a1', 'aug', 'scar', 'mk14', 'rpk', 'm249', 'm60', 'sniper', 'barrett'
 ];
 
 export const MAPS = [
   {
     id: 'oakhaven',
     name: 'OAKHAVEN TOWN',
-    banner: 'OAKHAVEN QUARANTINE — 288m + CANALS & SUBWAY',
-    subtitle: '37 Buildings • 288m + Undergrounds',
-    description: 'Massive 288m×288m quarantined town (37 buildings) with winding alleys, jumpable roadblocks, North/South Flooded Canals (-3.2m), West Subway Tunnel (-3.4m), and East Sewer Catacombs!'
+    banner: 'OAKHAVEN QUARANTINE — 348m + FORESTS, CANALS & SUBWAY',
+    subtitle: '50+ Buildings • 348m + Undergrounds',
+    description: 'Massive 348m×348m quarantined town (50+ buildings) with dark outer woods, wrecked convoys, Flooded Canals (-3.2m), West Subway (-3.4m), and East Sewer Catacombs!'
   },
   {
     id: 'hospital',
     name: 'ST. JUDE HOSPITAL',
-    banner: 'ST. JUDE COMPLEX — 288m + CANALS & SUBWAY',
-    subtitle: '37 Medical Wings • 288m + Sewers',
-    description: 'Enormous 288m×288m blackout hospital campus (37 wings) with sunken Flooded Drainage Canals, Underground Subway Line B2, and pitch-black East Sewer Catacombs.'
+    banner: 'ST. JUDE COMPLEX — 348m + FORESTS, CANALS & SUBWAY',
+    subtitle: '50+ Medical Wings • 348m + Sewers',
+    description: 'Enormous 348m×348m blackout hospital campus (50+ wings) with outer quarantine barracks, ambulance wrecks, Flooded Canals, Subway Line B2, and East Sewer Catacombs.'
   },
   {
     id: 'industrial',
     name: 'IRONWORKS DOCKS',
-    banner: 'IRONWORKS HARBOR — 288m + CANALS & TUNNELS',
-    subtitle: '37 Facilities • 288m + Canals',
-    description: 'Sprawling 288m×288m blackout harbor (37 buildings) packed with jumpable container mazes, massive Flooded Shipping Canals, Underground Rail Tunnels, and Sewer Catacombs.'
+    banner: 'IRONWORKS HARBOR — 348m + CANALS & TUNNELS',
+    subtitle: '50+ Facilities • 348m + Canals',
+    description: 'Sprawling 348m×348m blackout harbor (50+ buildings) packed with container mazes, abandoned freight yards, Flooded Shipping Canals, Rail Tunnels, and Sewer Catacombs.'
   },
   {
     id: 'suburbs',
     name: 'BLACKWOOD SUBURBS',
-    banner: 'BLACKWOOD SUBURBS — 288m + CANALS & SUBWAY',
-    subtitle: '37 Homes & Plazas • 288m + Canals',
-    description: 'Massive 288m×288m blackout neighborhood (37 buildings) surrounded by Flooded Drainage Canals, West Underground Subway Line, and East Storm Sewer Catacombs.'
+    banner: 'BLACKWOOD SUBURBS — 348m + WOODS, CANALS & SUBWAY',
+    subtitle: '50+ Homes & Plazas • 348m + Woods',
+    description: 'Massive 348m×348m blackout neighborhood (50+ buildings) surrounded by dense dead pine forests, wrecked commuter cars, Flooded Canals, and Underground Subway.'
   },
   {
     id: 'bunker',
     name: 'SITE-09 RAILYARD',
-    banner: 'SITE-09 RAILYARD — 288m + SUBWAY & CANALS',
-    subtitle: '37 Bunkers • 288m + Undergrounds',
-    description: 'Colossal 288m×288m military rail yard (37 bunkers) linked to a 1,000m perimeter ring of Flooded Canals, Underground Subway Tunnels, and Deep Sewer Catacombs.'
+    banner: 'SITE-09 RAILYARD — 348m + FORESTS, SUBWAY & CANALS',
+    subtitle: '50+ Bunkers • 348m + Undergrounds',
+    description: 'Colossal 348m×348m military rail yard (50+ bunkers) surrounded by dark pine woods, wrecked armored convoys, Flooded Canals, Subway Tunnels, and Sewer Catacombs.'
   },
   {
     id: 'asylum',
     name: 'BLACKWOOD ASYLUM',
-    banner: 'BLACKWOOD PSYCHIATRIC ASYLUM — HORROR COMPOUND',
-    subtitle: '☠ SCARY • 37 Dark Wards & Morgue',
-    description: 'Terrifying 288m×288m abandoned psychiatric asylum compound (37 crumbling wards, blood-flicker corridors, electroshock pavilion & morgue) ringed by flooded canals and deep underground tunnels!'
+    banner: 'BLACKWOOD PSYCHIATRIC ASYLUM — 348m HORROR COMPOUND',
+    subtitle: '☠ SCARY • 50+ Dark Wards & Morgue',
+    description: 'Terrifying 348m×348m abandoned psychiatric asylum compound (50+ crumbling wards, blood-flicker corridors, dead woods, electroshock pavilion & morgue) over flooded canals and tunnels!'
   },
   {
     id: 'catacombs',
     name: 'CURSED CEMETERY',
-    banner: 'HOLLOWBONE CEMETERY & CRYPT — NIGHTMARE FOG',
-    subtitle: '☠ SCARY • 37 Crypts & Bone Catacombs',
-    description: 'Eerie moonlit 288m×288m gothic graveyard & bone crypts (37 stone mausoleums, ruined cathedral, jumpable tombs, fog-choked winding lanes) over massive sunken underground catacombs!'
+    banner: 'HOLLOWBONE CEMETERY & CRYPT — 348m NIGHTMARE FOG',
+    subtitle: '☠ SCARY • 50+ Crypts & Bone Woods',
+    description: 'Eerie moonlit 348m×348m gothic graveyard & bone crypts (50+ mausoleums, ruined cathedral, gnarled dead forests, wrecked hearses) over massive sunken underground catacombs!'
   },
   {
     id: 'nmo_broadway',
@@ -970,7 +1102,6 @@ export const DEFAULT_SETTINGS = {
   hudScale: 1.0,
   hudLayout: {},
   showFps: true,
-  showRadar: true,
   haptics: true,
   masterVolume: 0.82,
   sfxVolume: 0.92,
@@ -997,62 +1128,62 @@ export const DEFAULT_SETTINGS = {
   crosshairDynamic: true
 };
 
-// 8 Extended Cry of Fear-Style Blackout Missions scaled to the massive 248m (33-building) maps!
+// 8 Extended Cry of Fear-Style Blackout Missions scaled to the massive 348m (50+ building) maps!
 export const MISSIONS = [
   {
     id: 'blackout_protocol',
     title: 'CH.1 — BLACKOUT PROTOCOL',
-    subtitle: 'Long 4-Stage Campaign (8 Fuses + 2 Wardens + 65s)',
-    description: 'Explore inner, mid & far-outer districts for weapons and 8 Fuse Cells, restart the Substation Generator, slay Twin Wardens, and hold extraction for 65s at the Radio Tower.',
+    subtitle: 'Extended 5-Stage Campaign (10 Fuses + 3 Bosses + 70s)',
+    description: 'Search 50+ dark buildings & outer woods for 10 Fuse Cells, restart the Substation Generator, survive a Butcher & Twin Warden ambush, and hold extraction for 70s at the Radio Tower.',
     difficulty: 'CAMPAIGN'
   },
   {
     id: 'lost_squad',
     title: 'CH.2 — MISSING IN THE DARK',
-    subtitle: 'Recover 12 Fallen Dog Tags + 60s Escape',
-    description: 'Alpha & Bravo Squads vanished across the massive 33-building quarantine zone. Locate all 12 Dog Tags in pitch-dark rooms, then hold the Radio Tower for 60 seconds.',
+    subtitle: 'Recover 16 Fallen Dog Tags + 65s Escape',
+    description: 'Alpha, Bravo & Echo Squads vanished across the 348m quarantine zone. Locate all 16 Dog Tags in pitch-dark buildings and outer woods, then hold extraction for 65 seconds.',
     difficulty: 'HORROR'
   },
   {
     id: 'cursed_totems',
     title: 'CH.3 — BLOOD RITUAL',
-    subtitle: 'Destroy 12 Cursed Relics + Boss Ambushes',
-    description: 'Twelve crimson relics hidden across inner, mid, and far-outer blackout buildings are summoning hordes and Wardens from the fog. Shatter all 12 relics to break the curse.',
+    subtitle: 'Destroy 16 Cursed Relics + Boss Ambushes',
+    description: 'Sixteen crimson relics hidden across inner, outer, and forest blackout structures are summoning Phantoms, Bloaters, and Wardens from the fog. Shatter all 16 relics to break the curse.',
     difficulty: 'CREEPY'
   },
   {
     id: 'black_box',
     title: 'CH.4 — SIGNAL UPLOAD',
-    subtitle: 'Recover 3 Far-Outer Drives & Hold (75s)',
-    description: 'Recover all 3 Encrypted Black-Box Drives from the far-outer corners (NW, NE, SE), carry them back to the flickering Emergency Terminal, and hold for 75 seconds while uploading.',
+    subtitle: 'Recover 4 Far-Outer Drives & Hold (80s)',
+    description: 'Recover all 4 Encrypted Black-Box Drives from the far corners of the 348m quarantine perimeter, carry them back to the Emergency Terminal, and hold for 80 seconds while uploading.',
     difficulty: 'TENSE'
   },
   {
     id: 'house_sweep',
     title: 'CH.5 — SECTOR PURGE',
-    subtitle: 'Eliminate 45 Entities Across 248m',
-    description: 'Sweep through expanded quarantine avenues and 33 dark buildings. Scavenge SCAR-H, Vector, M249, and .50 Cal rifles to purge 45 Stalkers, Crawlers, and Screamers.',
+    subtitle: 'Eliminate 60 Infected Across 348m',
+    description: 'Sweep through expanded quarantine avenues, forests, and 50+ dark buildings. Scavenge M60E4, AUG A3, Mk 14 EBR, and .50 Cal rifles to purge 60 infected monstrosities.',
     difficulty: 'TACTICAL'
   },
   {
     id: 'twin_wardens',
     title: 'CH.6 — WARDEN PACK HUNT',
-    subtitle: 'Marathon Boss Hunt (5 Wardens)',
-    description: 'Five towering Wardens are stalking the 248m blackout districts. Scavenge heavy firearms like the M82A1 .50 Cal, SCAR-H, and M249 SAW to bring all five monsters down.',
+    subtitle: 'Marathon Boss Hunt (6 Heavy Bosses)',
+    description: 'Six towering Wardens and Armored Butchers are stalking the 348m blackout districts. Scavenge heavy firearms like the M82A1 .50 Cal, M60E4, and Coach 12G to bring them all down.',
     difficulty: 'BOSS'
   },
   {
     id: 'cry_of_darkness',
     title: 'CH.7 — CRY OF DARKNESS',
-    subtitle: 'Long Nightmare Purge (35 Kills + 45s Extract)',
-    description: 'Extreme psychological blackout horror: tighter darkness and relentless hordes around every corner. Eliminate 35 entities and hold extraction for 45 seconds at the Radio Tower.',
+    subtitle: 'Nightmare Purge (45 Kills + 50s Extract)',
+    description: 'Extreme psychological blackout horror: pitch-black fog, storm flashes, Phantoms, Bloaters & relentless hordes around every corner. Eliminate 45 entities and hold extraction for 50s.',
     difficulty: 'NIGHTMARE'
   },
   {
     id: 'endless_night',
     title: 'CH.8 — ENDLESS BLACKOUT',
     subtitle: 'Marathon Co-op Wave Survival (1–4 Players)',
-    description: 'Hold the massive 248m blackout sector (33 buildings) with up to 4 online players against escalating waves of Stalkers, Crawlers, Screamers, and Wardens until dawn never comes.',
+    description: 'Hold the massive 348m blackout sector (50+ buildings) with up to 4 online players against escalating waves of all 9 undead horror types until dawn never comes.',
     difficulty: 'SURVIVAL'
   }
 ];
