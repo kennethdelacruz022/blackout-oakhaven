@@ -1,6 +1,6 @@
 // BLACKOUT: OAKHAVEN — Core Configuration, Weapons, Graphics Presets & 8 Cry of Fear Missions
 
-export const GAME_VERSION = '3.8.2';
+export const GAME_VERSION = '3.8.3';
 export const MAX_PLAYERS = 4;
 
 export const BACKPACK_LEVELS = {
