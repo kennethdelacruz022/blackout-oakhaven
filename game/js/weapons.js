@@ -27,6 +27,12 @@ export class WeaponSystem {
     this.resetInventory(false);
 
     this.currentId = 'pistol';
+    this.visualId = 'pistol';
+    this.switchPhase = 'idle';
+    this.switchProgress = 0;
+    this.switchLowerDur = 0.125;
+    this.switchRaiseDur = 0.26;
+    this.audio = null;
     this.fireCooldown = 0;
     this.reloading = false;
     this.reloadTimer = 0;
@@ -67,7 +73,7 @@ export class WeaponSystem {
     this._buildViewmodels();
     this._buildDualBeamFlashlight();
     this._buildMuzzleShellsAndGore();
-    this.equip('pistol');
+    this.equip('pistol', true);
   }
 
   resetInventory(doEquip = true) {
@@ -96,7 +102,9 @@ export class WeaponSystem {
     this.reloading = false;
     this.reloadTimer = 0;
     this.ads = false;
-    if (doEquip) this.equip('pistol');
+    this.switchPhase = 'idle';
+    this.switchProgress = 0;
+    if (doEquip) this.equip('pistol', true);
   }
 
   _buildViewmodels() {
@@ -2219,14 +2227,53 @@ export class WeaponSystem {
     return true;
   }
 
-  equip(id) {
+  _getSwitchClass(id) {
+    if (id === 'knife' || id === 'machete' || id === 'fireaxe') return 'melee';
+    if (id === 'pistol' || id === 'glock19' || id === 'deagle' || id === 'revolver' || id === 'usp45') return 'pistol';
+    if (id === 'shotgun' || id === 'spas12' || id === 'aa12' || id === 'doublebarrel') return 'shotgun';
+    if (id === 'm249' || id === 'rpk' || id === 'm60' || id === 'barrett') return 'heavy';
+    return 'rifle';
+  }
+
+  _applyVisualWeapon(id) {
+    this.visualId = id;
+    for (const [k, m] of Object.entries(this.models)) m.visible = k === id;
+    if (this.torchGroup) this.torchGroup.visible = (id === 'knife' || id === 'machete');
+  }
+
+  equip(id, instant = false) {
     if (!this.unlocked[id]) return false;
+    const prevVis = this.visualId;
     this.currentId = id;
     this.reloading = false;
     this.reloadTimer = 0;
     this.ads = false;
-    for (const [k, m] of Object.entries(this.models)) m.visible = k === id;
-    if (this.torchGroup) this.torchGroup.visible = (id === 'knife' || id === 'machete');
+
+    if (instant || !prevVis || !this.models[prevVis] || prevVis === id) {
+      this._applyVisualWeapon(id);
+      this.switchPhase = 'idle';
+      this.switchProgress = 0;
+      return true;
+    }
+
+    // Weight-scaled holster & draw timings for responsive tactile feel
+    const prevCls = this._getSwitchClass(prevVis);
+    const nextCls = this._getSwitchClass(id);
+    this.switchLowerDur = prevCls === 'heavy' ? 0.15 : (prevCls === 'melee' || prevCls === 'pistol') ? 0.10 : 0.125;
+    this.switchRaiseDur = nextCls === 'heavy' ? 0.34 : nextCls === 'shotgun' ? 0.28 : (nextCls === 'melee' || nextCls === 'pistol') ? 0.21 : 0.26;
+
+    if (this.switchPhase === 'lower') {
+      // Already lowering old weapon — seamlessly keep lowering and swap to the newly chosen target!
+    } else if (this.switchPhase === 'raise') {
+      // Interrupted mid-raise — smoothly dip back down from current elevation
+      this.switchPhase = 'lower';
+      this.switchProgress = Math.max(0, Math.min(0.95, 1 - this.switchProgress));
+      if (this.audio && typeof this.audio.playWeaponSwitch === 'function') this.audio.playWeaponSwitch('holster');
+    } else {
+      this.switchPhase = 'lower';
+      this.switchProgress = 0;
+      if (this.audio && typeof this.audio.playWeaponSwitch === 'function') this.audio.playWeaponSwitch('holster');
+    }
     return true;
   }
 
@@ -2238,7 +2285,7 @@ export class WeaponSystem {
 
   startReload(audio) {
     const w = this.currentWeapon;
-    if (w.type !== 'gun' || this.reloading) return false;
+    if (w.type !== 'gun' || this.reloading || this.switchPhase === 'lower') return false;
     const st = this.currentAmmo;
     if (st.mag >= w.magSize || st.reserve <= 0) return false;
     this.reloading = true;
@@ -2251,6 +2298,10 @@ export class WeaponSystem {
   triggerFire(audio) {
     const w = this.currentWeapon;
     if (this.fireCooldown > 0 || this.reloading) return null;
+    // Wait until weapon is drawn (melee can quick-slash as soon as drawn; guns ready past 72% raise!)
+    if (this.switchPhase === 'lower' || (this.switchPhase === 'raise' && w.type === 'gun' && this.switchProgress < 0.72)) {
+      return null;
+    }
 
     if (w.type === 'gun') {
       if (this.currentAmmo.mag <= 0) {
@@ -2360,7 +2411,27 @@ export class WeaponSystem {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     this.smoothSpeed += (moveSpeed - this.smoothSpeed) * (1 - Math.exp(-10 * safeDt));
 
-    const targetAds = this.ads && !this.reloading && !sprinting && this.currentId !== 'knife' && this.currentId !== 'fireaxe' && this.currentId !== 'machete' && this.shoveAnim <= 0.05 ? 1 : 0;
+    // Advance two-phase first-person weapon-switch animation (lower old -> swap -> raise new!)
+    if (this.switchPhase === 'lower') {
+      this.switchProgress += safeDt / Math.max(0.05, this.switchLowerDur);
+      if (this.switchProgress >= 1) {
+        this._applyVisualWeapon(this.currentId);
+        this.switchPhase = 'raise';
+        this.switchProgress = 0;
+        if (this.audio && typeof this.audio.playWeaponSwitch === 'function') {
+          this.audio.playWeaponSwitch(this._getSwitchClass(this.currentId));
+        }
+      }
+    } else if (this.switchPhase === 'raise') {
+      this.switchProgress += safeDt / Math.max(0.08, this.switchRaiseDur);
+      if (this.switchProgress >= 1) {
+        this.switchPhase = 'idle';
+        this.switchProgress = 0;
+      }
+    }
+
+    const switchingDown = this.switchPhase === 'lower' || (this.switchPhase === 'raise' && this.switchProgress < 0.72);
+    const targetAds = this.ads && !this.reloading && !switchingDown && !sprinting && this.currentId !== 'knife' && this.currentId !== 'fireaxe' && this.currentId !== 'machete' && this.shoveAnim <= 0.05 ? 1 : 0;
     this.adsLerp += (targetAds - this.adsLerp) * (1 - Math.exp(-14 * safeDt));
 
     // Sprint hysteresis prevents rapid pose chattering when brushing walls or fluctuating speed!
@@ -2408,7 +2479,8 @@ export class WeaponSystem {
     const bobX = this.smoothBobX;
     const bobY = this.smoothBobY;
 
-    const model = this.models[this.currentId];
+    const visId = this.visualId || this.currentId;
+    const model = this.models[visId];
     if (model) {
       // Classic grounded survival-horror forward hold (NO Call of Duty sideways/vertical tac-sprint tilt!)
       model.position.lerpVectors(model.userData.hipPos, model.userData.adsPos, this.adsLerp);
@@ -2429,11 +2501,83 @@ export class WeaponSystem {
       if (lHand) lHand.position.copy(lHand.userData.basePos);
 
       // =====================================================================
+      // TWO-PHASE TACTICAL WEAPON-SWITCH ANIMATION (HOLSTER DIP -> DRAW)
+      // =====================================================================
+      if (this.switchPhase === 'lower') {
+        const t = Math.min(1, this.switchProgress);
+        const k = t * t; // snappy ease-in downward dip
+        model.position.y -= k * 0.30;
+        model.position.z += k * 0.08;
+        model.position.x += k * 0.04;
+        rotX -= k * 0.62;
+        rotY -= k * 0.18;
+        rotZ += k * 0.32;
+      } else if (this.switchPhase === 'raise') {
+        const t = Math.min(1, this.switchProgress);
+        const cls = this._getSwitchClass(visId);
+        // Smooth ease-out rise with a subtle spring-damped settle overshoot
+        const rem = Math.pow(1 - t, 3);
+        const bounce = Math.sin(t * Math.PI) * Math.pow(1 - t, 1.4);
+        const dropAmp = cls === 'heavy' ? 0.36 : cls === 'pistol' ? 0.25 : cls === 'melee' ? 0.28 : 0.31;
+
+        model.position.y -= rem * dropAmp - bounce * (cls === 'heavy' ? 0.022 : 0.014);
+        model.position.z += rem * (cls === 'heavy' ? 0.12 : 0.085);
+
+        if (cls === 'melee') {
+          // Crisp blade-flick / fire-axe heft draw
+          model.position.x += rem * 0.09;
+          rotX -= rem * (visId === 'fireaxe' ? 0.95 : 0.72) - bounce * 0.18;
+          rotY += rem * 0.55;
+          rotZ -= rem * 0.42;
+        } else if (cls === 'pistol') {
+          // Quick wrist-snap sidearm draw from holster
+          model.position.x += rem * 0.06;
+          rotX -= rem * 0.58 - bounce * 0.12;
+          rotZ += rem * 0.44;
+          if (slide && t > 0.48 && t < 0.86) {
+            const rk = Math.sin(((t - 0.48) / 0.38) * Math.PI);
+            slide.position.z = slide.userData.baseZ + rk * 0.042;
+          }
+        } else if (cls === 'shotgun') {
+          // Heavy shoulder swing + brief pump-forend check
+          model.position.x -= rem * 0.06;
+          rotX -= rem * 0.62 - bounce * 0.14;
+          rotY -= rem * 0.24;
+          rotZ -= rem * 0.36;
+          if (visId === 'shotgun' && model.userData.pumpMesh && t > 0.48 && t < 0.88) {
+            const pk = Math.sin(((t - 0.48) / 0.40) * Math.PI);
+            model.userData.pumpMesh.position.z = -0.38 + pk * 0.09;
+            if (lHand) lHand.position.z = lHand.userData.basePos.z + pk * 0.09;
+          }
+        } else if (cls === 'heavy') {
+          // Weighty LMG / .50 cal heave-up with tactile bolt click
+          model.position.x -= rem * 0.08;
+          rotX -= rem * 0.74 - bounce * 0.16;
+          rotY -= rem * 0.26;
+          rotZ -= rem * 0.38;
+          if (slide && t > 0.52 && t < 0.88) {
+            const rk = Math.sin(((t - 0.52) / 0.36) * Math.PI);
+            slide.position.z = slide.userData.baseZ + rk * 0.055;
+          }
+        } else {
+          // Tactical rifle / SMG shoulder bring-up + subtle bolt flick
+          model.position.x -= rem * 0.05;
+          rotX -= rem * 0.58 - bounce * 0.12;
+          rotY -= rem * 0.20;
+          rotZ -= rem * 0.32;
+          if (slide && t > 0.50 && t < 0.84) {
+            const rk = Math.sin(((t - 0.50) / 0.34) * Math.PI);
+            slide.position.z = slide.userData.baseZ + rk * 0.048;
+          }
+        }
+      }
+
+      // =====================================================================
       // ULTRA-REALISTIC MULTI-STAGE FIRST-PERSON RELOAD ANIMATION!
       // =====================================================================
       if (this.reloading) {
         const prog = 1 - Math.max(0, this.reloadTimer / this.currentWeapon.reloadTime);
-        if (this.currentId === 'shotgun') {
+        if (visId === 'shotgun') {
           const tilt = prog < 0.75 ? Math.sin(Math.min(1, prog / 0.18) * Math.PI * 0.5) : 1 - (prog - 0.75) / 0.25;
           rotX += tilt * 0.42;
           rotZ += tilt * 0.58;
@@ -2448,7 +2592,7 @@ export class WeaponSystem {
             model.userData.pumpMesh.position.z = -0.38 + pumpP * 0.13;
             if (lHand) lHand.position.z = lHand.userData.basePos.z + pumpP * 0.13;
           }
-        } else if (this.currentId === 'sniper') {
+        } else if (visId === 'sniper') {
           const env = Math.sin(prog * Math.PI);
           rotZ -= env * 0.36;
           rotX += env * 0.22;
@@ -2489,13 +2633,13 @@ export class WeaponSystem {
           }
         }
       } else {
-        if (this.currentId === 'shotgun' && model.userData.pumpMesh) {
+        if (visId === 'shotgun' && model.userData.pumpMesh && this.switchPhase === 'idle') {
           const pumpPhase = this.fireCooldown > 0.25 && this.fireCooldown < 0.65
             ? Math.sin(((this.fireCooldown - 0.25) / 0.4) * Math.PI) : 0;
           model.userData.pumpMesh.position.z = -0.38 + pumpPhase * 0.12;
           if (lHand) lHand.position.z = lHand.userData.basePos.z + pumpPhase * 0.12;
         }
-        if (this.currentId === 'sniper' && slide) {
+        if (visId === 'sniper' && slide && this.switchPhase === 'idle') {
           const boltPhase = this.fireCooldown > 0.3 && this.fireCooldown < 0.9
             ? Math.sin(((this.fireCooldown - 0.3) / 0.6) * Math.PI) : 0;
           slide.position.z = slide.userData.baseZ + boltPhase * 0.085;
@@ -2503,14 +2647,14 @@ export class WeaponSystem {
         }
       }
 
-      if ((this.currentId === 'knife' || this.currentId === 'machete') && this.knifeSwing > 0) {
+      if ((visId === 'knife' || visId === 'machete') && this.knifeSwing > 0) {
         const s = Math.sin(this.knifeSwing * Math.PI);
-        const wide = this.currentId === 'machete' ? 1.25 : 1.0;
+        const wide = visId === 'machete' ? 1.25 : 1.0;
         model.position.x -= s * 0.26 * wide;
         model.position.z -= s * 0.24 * wide;
         rotY += s * 1.25 * wide;
         rotZ += s * 0.72 * wide;
-      } else if (this.currentId === 'fireaxe' && this.knifeSwing > 0) {
+      } else if (visId === 'fireaxe' && this.knifeSwing > 0) {
         const s = Math.sin(this.knifeSwing * Math.PI);
         model.position.x -= s * 0.18;
         model.position.y += s * 0.12 - Math.pow(s, 2) * 0.18;
@@ -2532,7 +2676,7 @@ export class WeaponSystem {
       }
 
       model.rotation.set(rotX, rotY, rotZ);
-      model.visible = !((this.currentId === 'sniper' || this.currentId === 'barrett') && this.adsLerp > 0.72);
+      model.visible = !((visId === 'sniper' || visId === 'barrett') && this.adsLerp > 0.72);
     }
 
     if (this.muzzleTimer > 0) {

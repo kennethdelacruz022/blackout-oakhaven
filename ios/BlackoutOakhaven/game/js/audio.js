@@ -264,6 +264,46 @@ export class HorrorAudio {
     }
   }
 
+  playWeaponSwitch(kind = 'rifle') {
+    if (!this.initialized) return;
+    const now = this.ctx.currentTime;
+
+    // Soft tactical cloth/sling rustle
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = this.noiseBuffer;
+    const nFlt = this.ctx.createBiquadFilter();
+    nFlt.type = 'bandpass';
+    nFlt.frequency.setValueAtTime(kind === 'melee' ? 2400 : kind === 'heavy' ? 620 : 1200, now);
+    nFlt.Q.value = kind === 'melee' ? 2.4 : 1.3;
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.001, now);
+    nGain.gain.linearRampToValueAtTime(kind === 'holster' ? 0.09 : 0.14, now + 0.025);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + (kind === 'holster' ? 0.095 : 0.14));
+    nSrc.connect(nFlt); nFlt.connect(nGain); nGain.connect(this.sfxGain);
+    nSrc.start(now); nSrc.stop(now + 0.16);
+
+    if (kind === 'holster') return;
+
+    // Weapon-class draw mechanical click / blade unsheathe
+    const cues =
+      kind === 'melee'   ? [[0.03, 2100, 1450, 0.08, 0.11]] :
+      kind === 'pistol'  ? [[0.05, 1380, 620, 0.05, 0.16], [0.11, 1680, 880, 0.04, 0.14]] :
+      kind === 'shotgun' ? [[0.06, 620, 260, 0.065, 0.20], [0.14, 960, 420, 0.055, 0.18]] :
+      kind === 'heavy'   ? [[0.07, 460, 180, 0.08, 0.24], [0.18, 780, 310, 0.07, 0.22]] :
+                           [[0.06, 980, 420, 0.055, 0.17], [0.14, 1320, 580, 0.05, 0.16]];
+    for (const [off, f1, f2, dur, vol] of cues) {
+      const osc = this.ctx.createOscillator();
+      osc.type = kind === 'melee' ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(f1, now + off);
+      osc.frequency.exponentialRampToValueAtTime(f2, now + off + dur);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(vol, now + off);
+      g.gain.exponentialRampToValueAtTime(0.001, now + off + dur + 0.01);
+      osc.connect(g); g.connect(this.sfxGain);
+      osc.start(now + off); osc.stop(now + off + dur + 0.02);
+    }
+  }
+
   playGoreSplat(heavy = false) {
     if (!this.initialized) return;
     const now = this.ctx.currentTime;

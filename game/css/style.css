@@ -1445,10 +1445,17 @@ input[type="text"], select {
   padding: 3px 5px 4px;
 }
 
+@keyframes wpnCardPop {
+  0%   { transform: scale(0.92); }
+  55%  { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
 .wpn-slot.active {
   border-color: rgba(240, 184, 76, 0.86);
   background: linear-gradient(180deg, rgba(44, 34, 16, 0.68), rgba(12, 14, 20, 0.80));
   box-shadow: 0 0 10px rgba(230, 168, 58, 0.22);
+  animation: wpnCardPop 0.18s ease-out;
 }
 
 .wpn-slot-top {

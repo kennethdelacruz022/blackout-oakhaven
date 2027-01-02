@@ -262,6 +262,7 @@ class BlackoutGame {
     this.textures = createTextureLibrary(this.renderer);
     this.world = new BlackoutVillage(this.scene, this.textures, this.selectedMapId);
     this.weapons = new WeaponSystem(this.scene, this.camera, this.textures);
+    this.weapons.audio = this.audio;
     this.raycaster = new THREE.Raycaster();
 
     this._onResize();
@@ -3168,7 +3169,7 @@ class BlackoutGame {
 
     this._bindMultiTouchTap(document.getElementById('btn-knife'), () => {
       const meleeId = (this.weapons.currentId === 'fireaxe' || this.weapons.unlocked.fireaxe) ? 'fireaxe' : 'knife';
-      if (this.weapons.currentId !== meleeId) { this.weapons.equip(meleeId); this._refreshWeaponStrip(); }
+      if (this.weapons.currentId !== meleeId) { this.weapons.equip(meleeId, true); this._refreshWeaponStrip(); }
       this._tryFire();
     });
 
